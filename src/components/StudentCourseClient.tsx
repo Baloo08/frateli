@@ -17,6 +17,7 @@ import { InteractiveHtmlPlayer } from "./InteractiveHtmlPlayer";
 import { NousVideoPlayer } from "./NousVideoPlayer";
 import { NousSimulatorPanel, type SimulatorAssessmentItem } from "./NousSimulatorPanel";
 import { NousPraxisWorkshop, type CompanionCourseInfo } from "./NousPraxisWorkshop";
+import { CheckCircle2, Lock, NousStageIcon } from "./NousIcons";
 
 export interface NousModuleMetadata {
   convocatoria?: string;
@@ -344,7 +345,21 @@ export function StudentCourseClient({
                   }}
                 >
                   <span>{label}</span>
-                  {stageLesson?.completed && <span aria-hidden="true">✓</span>}
+                  <span
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "6px",
+                      flexShrink: 0,
+                    }}
+                  >
+                    <NousStageIcon stage={stageNum} size={16} />
+                    {stageLesson?.completed ? (
+                      <CheckCircle2 size={16} strokeWidth={2} aria-hidden="true" />
+                    ) : blockedByDilemma ? (
+                      <Lock size={15} strokeWidth={1.75} aria-hidden="true" />
+                    ) : null}
+                  </span>
                 </button>
               );
             })}
@@ -393,7 +408,16 @@ export function StudentCourseClient({
                             </span>
                           )}
                         </span>
-                        <span>{l.completed ? "✓" : ""}</span>
+                        <span>
+                          {l.completed ? (
+                            <CheckCircle2
+                              size={16}
+                              strokeWidth={2}
+                              aria-label={isEs ? "Completada" : "Completed"}
+                              style={{ color: "var(--success)" }}
+                            />
+                          ) : null}
+                        </span>
                       </Link>
                     </li>
                   ))}

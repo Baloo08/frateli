@@ -6,6 +6,7 @@ import { query } from "@/lib/db";
 import { AppShell } from "@/components/AppShell";
 import { EnrollButton } from "@/components/EnrollButton";
 import { InstitutionalDisclaimer } from "@/components/LegalDisclaimers";
+import { ArrowRight, Award, BookOpen, FileText, NousStageIcon } from "@/components/NousIcons";
 
 export const dynamic = "force-dynamic";
 
@@ -111,18 +112,22 @@ export default async function HomePage() {
           <div className="row" style={{ marginTop: "4px" }}>
             {user ? (
               <Link href={getDefaultPortalPath(user.role)} className="btn btn-primary">
-                {m.landing.ctaPortal}
+                <span>{m.landing.ctaPortal}</span>
+                <ArrowRight size={17} strokeWidth={1.75} aria-hidden="true" />
               </Link>
             ) : (
               <Link href="/checkout" className="btn btn-primary">
-                {m.landing.ctaEnroll}
+                <span>{m.landing.ctaEnroll}</span>
+                <ArrowRight size={17} strokeWidth={1.75} aria-hidden="true" />
               </Link>
             )}
             <Link href="/catalog" className="btn">
-              {m.landing.ctaCatalog}
+              <BookOpen size={17} strokeWidth={1.75} aria-hidden="true" />
+              <span>{m.landing.ctaCatalog}</span>
             </Link>
             <Link href="/playbook" className="btn">
-              {m.landing.ctaPlaybook}
+              <FileText size={17} strokeWidth={1.75} aria-hidden="true" />
+              <span>{m.landing.ctaPlaybook}</span>
             </Link>
           </div>
         </section>
@@ -140,9 +145,14 @@ export default async function HomePage() {
           <div className="nous-hero-strip">
             {NOUS_STAGES_SUMMARY.map((stage) => (
               <article key={stage.step} className="nous-stage-card">
-                <span className="nous-stage-num" aria-hidden="true">
-                  {stage.step}
-                </span>
+                <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+                  <span className="nous-stage-num" aria-hidden="true">
+                    {stage.step}
+                  </span>
+                  <span style={{ color: "var(--brand)" }} aria-hidden="true">
+                    <NousStageIcon stage={stage.step} size={18} />
+                  </span>
+                </div>
                 <h3 style={{ margin: "4px 0 2px" }}>
                   {stage.step}. {isEs ? stage.esTitle : stage.enTitle}
                 </h3>
@@ -184,9 +194,12 @@ export default async function HomePage() {
                   >
                     <div className="row" style={{ gap: "8px" }}>
                       <span className="badge badge-success">
-                        {isEs
-                          ? `Nota mínima: ${formatNumber(Number(course.passing_grade_pct), locale)}%`
-                          : `Passing grade: ${formatNumber(Number(course.passing_grade_pct), locale)}%`}
+                        <Award size={14} strokeWidth={1.75} aria-hidden="true" />
+                        <span>
+                          {isEs
+                            ? `Nota mínima: ${formatNumber(Number(course.passing_grade_pct), locale)}%`
+                            : `Passing grade: ${formatNumber(Number(course.passing_grade_pct), locale)}%`}
+                        </span>
                       </span>
                       {(course.slug === "historia-y-valores-mep" ||
                         course.slug === "taller-espanol-mep") && (

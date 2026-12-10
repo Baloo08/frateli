@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getMessages, type Locale } from "@/i18n/format";
+import { ShieldCheck } from "./NousIcons";
 
 export interface InstitutionalDisclaimerProps {
   locale: Locale;
@@ -15,8 +16,16 @@ export function InstitutionalDisclaimer({ locale, compact = false }: Institution
       aria-label={m.legal.disclaimerTitle}
       style={compact ? { fontSize: "0.875rem", padding: "12px 14px" } : undefined}
     >
-      <p style={{ margin: 0 }}>
-        <strong>{m.legal.disclaimerTitle}:</strong> {m.legal.disclaimerBody}
+      <p style={{ margin: 0, display: "flex", alignItems: "flex-start", gap: "8px" }}>
+        <ShieldCheck
+          size={18}
+          strokeWidth={1.75}
+          aria-hidden="true"
+          style={{ flexShrink: 0, marginTop: "3px" }}
+        />
+        <span>
+          <strong>{m.legal.disclaimerTitle}:</strong> {m.legal.disclaimerBody}
+        </span>
       </p>
     </aside>
   );

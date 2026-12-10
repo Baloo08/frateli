@@ -33,10 +33,12 @@ type PendingTeacherAction =
 
 export function AdminTeachersClient({
   initialTeachers,
+  initialSuperadmins = [],
   locale,
   timeZone = "UTC",
 }: {
   initialTeachers: TeacherRow[];
+  initialSuperadmins?: Array<{ id: string; email: string; full_name: string; status: string }>;
   locale: Locale;
   timeZone?: string;
 }) {
@@ -58,6 +60,48 @@ export function AdminTeachersClient({
   const [pendingAction, setPendingAction] = useState<PendingTeacherAction | null>(null);
   const [actionReason, setActionReason] = useState("");
   const [quotaGbInput, setQuotaGbInput] = useState("10");
+
+  const [saEmail, setSaEmail] = useState("");
+  const [saFullName, setSaFullName] = useState("");
+  const [saPassword, setSaPassword] = useState("");
+  const [saMessage, setSaMessage] = useState<string | null>(null);
+  const [saError, setSaError] = useState<string | null>(null);
+
+  async function handleAddSuperadmin(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setSaMessage(null);
+    setSaError(null);
+    try {
+      const res = await fetch("/api/admin/superadmins", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: saEmail.trim(),
+          fullName: saFullName.trim() || undefined,
+          password: saPassword || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setSaError(data.error ?? "Failed to save superadmin");
+      } else {
+        setSaMessage(
+          isEs
+            ? `Cuenta superadmin ${data.action === "created" ? "creada" : "promovida"}: ${data.email}`
+            : `Superadmin account ${data.action}: ${data.email}`
+        );
+        setSaEmail("");
+        setSaFullName("");
+        setSaPassword("");
+        router.refresh();
+      }
+    } catch {
+      setSaError(isEs ? "Error de red." : "Network error.");
+    } finally {
+      setBusy(false);
+    }
+  }
   const [dialogError, setDialogError] = useState<string | null>(null);
 
   async function handleCreate(e: React.FormEvent) {
@@ -531,6 +575,80 @@ export function AdminTeachersClient({
           </div>
         </form>
       </dialog>
+
+      <section className="card stack" aria-labelledby="superadmin-heading">
+        <div>
+          <h2 id="superadmin-heading" style={{ marginBottom: "4px" }}>
+            {isEs ? "Acceso Superadministrador" : "Superadmin Access"}
+          </h2>
+          <p className="muted" style={{ margin: 0, fontSize: "0.9375rem" }}>
+            {isEs
+              ? "Crea un nuevo superadministrador o promueve un correo existente (por ejemplo, tu correo de Auth0)."
+              : "Create a new superadmin or promote an existing email (for example, your Auth0 email)."}
+          </p>
+        </div>
+
+        {initialSuperadmins.length > 0 && (
+          <div className="row" style={{ gap: "8px" }}>
+            {initialSuperadmins.map((sa) => (
+              <span key={sa.id} className="badge" title={sa.email}>
+                {sa.full_name} · {sa.email}
+              </span>
+            ))}
+          </div>
+        )}
+
+        <form onSubmit={handleAddSuperadmin} className="grid-3">
+          <div className="field">
+            <label htmlFor="sa-email">{isEs ? "Correo electrónico" : "Email"}</label>
+            <input
+              id="sa-email"
+              type="email"
+              required
+              placeholder="tu-correo@frateli.edu"
+              value={saEmail}
+              onChange={(e) => setSaEmail(e.target.value)}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="sa-name">{isEs ? "Nombre completo" : "Full name"}</label>
+            <input
+              id="sa-name"
+              placeholder="Superadmin Frateli"
+              value={saFullName}
+              onChange={(e) => setSaFullName(e.target.value)}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="sa-password">
+              {isEs ? "Contraseña (mín. 10, opcional si ya existe)" : "Password (min 10, optional if existing)"}
+            </label>
+            <input
+              id="sa-password"
+              type="password"
+              minLength={10}
+              value={saPassword}
+              onChange={(e) => setSaPassword(e.target.value)}
+            />
+          </div>
+          <div className="row" style={{ gridColumn: "1 / -1" }}>
+            <button type="submit" className="btn btn-primary" disabled={busy}>
+              {isEs ? "Guardar superadministrador" : "Save superadmin"}
+            </button>
+          </div>
+        </form>
+
+        {saMessage && (
+          <div role="status" className="alert alert-success">
+            {saMessage}
+          </div>
+        )}
+        {saError && (
+          <div role="alert" className="alert alert-error">
+            {saError}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

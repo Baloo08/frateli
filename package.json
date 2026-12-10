@@ -6,11 +6,12 @@
     "dev": "next dev --turbopack",
     "build": "next build && npm run build:worker",
     "build:worker": "esbuild src/worker/index.ts src/worker/healthcheck.ts --bundle --platform=node --target=node22 --outdir=dist/worker --external:@node-rs/argon2 --external:pg-native",
-    "build:scripts": "esbuild src/db/migrate.ts --bundle --platform=node --target=node22 --outfile=dist/db/migrate.js --external:@node-rs/argon2 --external:pg-native && esbuild src/db/seed.ts --bundle --platform=node --target=node22 --outfile=dist/db/seed.js --external:@node-rs/argon2 --external:pg-native",
+    "build:scripts": "esbuild src/db/migrate.ts --bundle --platform=node --target=node22 --outfile=dist/db/migrate.js --external:@node-rs/argon2 --external:pg-native && esbuild src/db/seed.ts --bundle --platform=node --target=node22 --outfile=dist/db/seed.js --external:@node-rs/argon2 --external:pg-native && esbuild src/db/create-superadmin.ts --bundle --platform=node --target=node22 --outfile=dist/db/create-superadmin.js --external:@node-rs/argon2 --external:pg-native",
     "start": "node server.js",
     "start:worker": "node dist/worker/index.js",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx src/db/seed.ts",
+    "db:superadmin": "tsx src/db/create-superadmin.ts",
     "lint": "next lint",
     "typecheck": "next typegen && tsc --noEmit --incremental false",
     "test": "vitest run"

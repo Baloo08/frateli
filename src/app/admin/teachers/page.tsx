@@ -42,6 +42,18 @@ export default async function AdminTeachersPage() {
      ORDER BY u.created_at DESC`
   );
 
+  const superadminsRes = await query<{
+    id: string;
+    email: string;
+    full_name: string;
+    status: string;
+  }>(
+    `SELECT id, email, full_name, status
+     FROM users
+     WHERE role = 'superadmin'
+     ORDER BY created_at ASC`
+  );
+
   return (
     <AppShell user={user} locale={locale} activePortal="admin">
       <div className="stack">
@@ -56,6 +68,7 @@ export default async function AdminTeachersPage() {
             invite_expires_at: r.invite_expires_at ? r.invite_expires_at.toISOString() : null,
             can_publish_courses: r.can_publish_courses ?? true,
           }))}
+          initialSuperadmins={superadminsRes.rows}
           locale={locale}
           timeZone={user.timeZone ?? "UTC"}
         />

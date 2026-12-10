@@ -4,6 +4,17 @@ import { getMessages, translateRole, type Locale } from "@/i18n";
 import { LocaleSwitcher } from "./LocaleSwitcher";
 import { LogoutButton } from "./LogoutButton";
 import { InstitutionalDisclaimer } from "./LegalDisclaimers";
+import {
+  BookOpen,
+  FileText,
+  FrateliEmblem,
+  GraduationCap,
+  LayoutGrid,
+  LogIn,
+  ShieldCheck,
+  SlidersHorizontal,
+  Video,
+} from "./NousIcons";
 
 interface AppShellProps {
   user: SessionUser | null;
@@ -44,7 +55,9 @@ export function AppShell({
       <header className="app-header">
         <div className="app-header-inner">
           <Link href="/" className="brand-link">
-            <span className="brand-badge" aria-hidden="true">F</span>
+            <span className="brand-badge" aria-hidden="true">
+              <FrateliEmblem size={18} />
+            </span>
             <span>{m.brand}</span>
           </Link>
 
@@ -56,7 +69,8 @@ export function AppShell({
                   className="nav-link"
                   aria-current={activePortal === "catalog" ? "page" : undefined}
                 >
-                  {m.nav.catalog}
+                  <LayoutGrid size={16} strokeWidth={1.75} aria-hidden="true" />
+                  <span>{m.nav.catalog}</span>
                 </Link>
               </li>
 
@@ -66,7 +80,8 @@ export function AppShell({
                   className="nav-link"
                   aria-current={activePortal === "playbook" ? "page" : undefined}
                 >
-                  {m.nav.playbook}
+                  <FileText size={16} strokeWidth={1.75} aria-hidden="true" />
+                  <span>{m.nav.playbook}</span>
                 </Link>
               </li>
 
@@ -77,7 +92,8 @@ export function AppShell({
                     className="nav-link"
                     aria-current={activePortal === "admin" ? "page" : undefined}
                   >
-                    {m.nav.admin}
+                    <ShieldCheck size={16} strokeWidth={1.75} aria-hidden="true" />
+                    <span>{m.nav.admin}</span>
                   </Link>
                 </li>
               )}
@@ -89,7 +105,8 @@ export function AppShell({
                     className="nav-link"
                     aria-current={activePortal === "teach" ? "page" : undefined}
                   >
-                    {m.nav.teach}
+                    <GraduationCap size={16} strokeWidth={1.75} aria-hidden="true" />
+                    <span>{m.nav.teach}</span>
                   </Link>
                 </li>
               )}
@@ -101,7 +118,8 @@ export function AppShell({
                     className="nav-link"
                     aria-current={activePortal === "learn" ? "page" : undefined}
                   >
-                    {m.nav.learn}
+                    <BookOpen size={16} strokeWidth={1.75} aria-hidden="true" />
+                    <span>{m.nav.learn}</span>
                   </Link>
                 </li>
               )}
@@ -113,7 +131,8 @@ export function AppShell({
                     className="nav-link"
                     aria-current={activePortal === "studio" ? "page" : undefined}
                   >
-                    {m.nav.studio}
+                    <Video size={16} strokeWidth={1.75} aria-hidden="true" />
+                    <span>{m.nav.studio}</span>
                   </Link>
                 </li>
               )}
@@ -125,7 +144,8 @@ export function AppShell({
                     className="nav-link"
                     aria-current={activePortal === "preferences" ? "page" : undefined}
                   >
-                    {m.nav.preferences}
+                    <SlidersHorizontal size={16} strokeWidth={1.75} aria-hidden="true" />
+                    <span>{m.nav.preferences}</span>
                   </Link>
                 </li>
               )}
@@ -143,7 +163,8 @@ export function AppShell({
               </>
             ) : (
               <Link href="/login" className="btn btn-primary" style={{ minHeight: "44px" }}>
-                {m.nav.login}
+                <LogIn size={16} strokeWidth={1.75} aria-hidden="true" />
+                <span>{m.nav.login}</span>
               </Link>
             )}
           </div>
@@ -188,6 +209,78 @@ export function AppShell({
           </p>
         </div>
       </footer>
+
+      <nav
+        className="mobile-bottom-nav"
+        aria-label={locale === "es" ? "Accesos rápidos móviles" : "Mobile quick navigation"}
+      >
+        <Link
+          href="/catalog"
+          className="mobile-bottom-link"
+          aria-current={activePortal === "catalog" ? "page" : undefined}
+        >
+          <LayoutGrid size={20} strokeWidth={1.75} aria-hidden="true" />
+          <span>{m.nav.catalog}</span>
+        </Link>
+
+        <Link
+          href="/playbook"
+          className="mobile-bottom-link"
+          aria-current={activePortal === "playbook" ? "page" : undefined}
+        >
+          <FileText size={20} strokeWidth={1.75} aria-hidden="true" />
+          <span>{m.nav.playbook}</span>
+        </Link>
+
+        {user ? (
+          <>
+            <Link
+              href={
+                user.role === "superadmin"
+                  ? "/admin"
+                  : user.role === "teacher"
+                  ? "/teach"
+                  : "/learn"
+              }
+              className="mobile-bottom-link"
+              aria-current={
+                activePortal === "admin" || activePortal === "teach" || activePortal === "learn"
+                  ? "page"
+                  : undefined
+              }
+            >
+              {user.role === "superadmin" ? (
+                <ShieldCheck size={20} strokeWidth={1.75} aria-hidden="true" />
+              ) : user.role === "teacher" ? (
+                <GraduationCap size={20} strokeWidth={1.75} aria-hidden="true" />
+              ) : (
+                <BookOpen size={20} strokeWidth={1.75} aria-hidden="true" />
+              )}
+              <span>
+                {user.role === "superadmin"
+                  ? m.nav.admin
+                  : user.role === "teacher"
+                  ? m.nav.teach
+                  : m.nav.learn}
+              </span>
+            </Link>
+
+            <Link
+              href="/account/preferences"
+              className="mobile-bottom-link"
+              aria-current={activePortal === "preferences" ? "page" : undefined}
+            >
+              <SlidersHorizontal size={20} strokeWidth={1.75} aria-hidden="true" />
+              <span>{m.nav.preferences}</span>
+            </Link>
+          </>
+        ) : (
+          <Link href="/login" className="mobile-bottom-link">
+            <LogIn size={20} strokeWidth={1.75} aria-hidden="true" />
+            <span>{m.nav.login}</span>
+          </Link>
+        )}
+      </nav>
     </div>
   );
 }
