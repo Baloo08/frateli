@@ -3,6 +3,8 @@ import { z } from "zod";
 import { query } from "@/lib/db";
 import { hashPassword, sha256Hex } from "@/lib/crypto";
 import { createSession, getDefaultPortalPath } from "@/lib/auth";
+import { invalidateUserRbacCache } from "@/lib/redis";
+import { logAudit } from "@/lib/audit";
 
 const acceptSchema = z.object({
   token: z.string().min(16),
@@ -45,10 +47,21 @@ export async function POST(req: NextRequest) {
     [user.id, passwordHash]
   );
 
+  await invalidateUserRbacCache(user.id);
+
   await createSession(user.id, {
     ipAddress: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null,
     userAgent: req.headers.get("user-agent"),
   });
+
+  await logAudit({
+    actorId: user.id,
+    actorRole: user.role,
+    portalContext: "system",
+    action: "user.invite_accepted",
+    resourceType: "user",
+    resourceId: user.id,
+  }).catch(() => undefined);
 
   return NextResponse.json({
     ok: true,

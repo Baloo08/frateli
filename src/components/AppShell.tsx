@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { hasStudioAccess, type SessionUser } from "@/lib/auth";
-import { getMessages, type Locale } from "@/i18n";
+import { getMessages, translateRole, type Locale } from "@/i18n";
 import { LocaleSwitcher } from "./LocaleSwitcher";
 import { LogoutButton } from "./LogoutButton";
 
 interface AppShellProps {
   user: SessionUser | null;
   locale: Locale;
-  activePortal?: "catalog" | "admin" | "teach" | "learn" | "studio";
+  activePortal?: "catalog" | "admin" | "teach" | "learn" | "studio" | "preferences";
   theme?: "academic" | "studio";
   children: React.ReactNode;
 }
@@ -39,7 +39,7 @@ export function AppShell({
             <ul className="nav-list">
               <li>
                 <Link
-                  href="/"
+                  href="/catalog"
                   className="nav-link"
                   aria-current={activePortal === "catalog" ? "page" : undefined}
                 >
@@ -94,6 +94,18 @@ export function AppShell({
                   </Link>
                 </li>
               )}
+
+              {user && (
+                <li>
+                  <Link
+                    href="/account/preferences"
+                    className="nav-link"
+                    aria-current={activePortal === "preferences" ? "page" : undefined}
+                  >
+                    {m.nav.preferences}
+                  </Link>
+                </li>
+              )}
             </ul>
           </nav>
 
@@ -102,12 +114,12 @@ export function AppShell({
             {user ? (
               <>
                 <span className="badge" title={user.email}>
-                  {user.fullName} ({user.role})
+                  {user.fullName} ({translateRole(user.role, locale)})
                 </span>
                 <LogoutButton label={m.nav.logout} />
               </>
             ) : (
-              <Link href="/login" className="btn btn-primary" style={{ minHeight: "38px" }}>
+              <Link href="/login" className="btn btn-primary" style={{ minHeight: "44px" }}>
                 {m.nav.login}
               </Link>
             )}

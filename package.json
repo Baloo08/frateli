@@ -5,17 +5,18 @@
   "scripts": {
     "dev": "next dev --turbopack",
     "build": "next build && npm run build:worker",
-    "build:worker": "esbuild src/worker/index.ts --bundle --platform=node --target=node22 --outfile=dist/worker/index.js --external:@node-rs/argon2 --external:pg-native",
-    "build:scripts": "esbuild src/db/migrate.ts --bundle --platform=node --target=node22 --outfile=dist/db/migrate.js --external:@node-rs/argon2 --external:pg-native",
+    "build:worker": "esbuild src/worker/index.ts src/worker/healthcheck.ts --bundle --platform=node --target=node22 --outdir=dist/worker --external:@node-rs/argon2 --external:pg-native",
+    "build:scripts": "esbuild src/db/migrate.ts --bundle --platform=node --target=node22 --outfile=dist/db/migrate.js --external:@node-rs/argon2 --external:pg-native && esbuild src/db/seed.ts --bundle --platform=node --target=node22 --outfile=dist/db/seed.js --external:@node-rs/argon2 --external:pg-native",
     "start": "node server.js",
     "start:worker": "node dist/worker/index.js",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx src/db/seed.ts",
     "lint": "next lint",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit --incremental false",
     "test": "vitest run"
   },
   "dependencies": {
+    "@auth0/nextjs-auth0": "^4.33.0",
     "@aws-sdk/client-s3": "^3.750.0",
     "@aws-sdk/s3-request-presigner": "^3.750.0",
     "@google/genai": "^2.30.0",
@@ -27,6 +28,7 @@
     "marked": "^15.0.7",
     "next": "^15.3.0",
     "nodemailer": "^6.10.0",
+    "parse5": "^8.1.1",
     "pdf-lib": "^1.17.1",
     "pg": "^8.14.1",
     "qrcode": "^1.5.4",
@@ -36,6 +38,7 @@
     "zod": "^3.24.2"
   },
   "devDependencies": {
+    "@eslint/eslintrc": "^3.3.7",
     "@types/node": "^22.13.10",
     "@types/nodemailer": "^6.4.17",
     "@types/pg": "^8.11.11",
@@ -44,6 +47,8 @@
     "@types/react-dom": "^19.1.0",
     "@types/sanitize-html": "^2.13.0",
     "esbuild": "^0.25.1",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^15.5.29",
     "tsx": "^4.19.3",
     "typescript": "^5.8.2",
     "vitest": "^3.0.9"

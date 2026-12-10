@@ -14,6 +14,11 @@ FROM base AS deps
 COPY package.json package-lock.json* ./
 RUN npm ci
 
+# Stage 1B: Dependencias de producción (para worker liviano en KVM 2)
+FROM base AS prod-deps
+COPY package.json package-lock.json* ./
+RUN npm ci --omit=dev
+
 # Stage 2: Compilación Next.js standalone + Worker + Migrador
 FROM base AS builder
 COPY --from=deps /app/node_modules ./node_modules
@@ -33,17 +38,27 @@ RUN addgroup --system --gid 1001 nodejs \
     && chown -R worker:nodejs /tmp/frateli-transcode /var/lib/frateli/media
 
 COPY --from=builder --chown=worker:nodejs /app/package.json ./package.json
-COPY --from=builder --chown=worker:nodejs /app/node_modules ./node_modules
+COPY --from=prod-deps --chown=worker:nodejs /app/node_modules ./node_modules
 COPY --from=builder --chown=worker:nodejs /app/dist/worker ./dist/worker
 
 USER worker
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD node -e "const net=require('net');const u=new URL(process.env.REDIS_QUEUE_URL||process.env.REDIS_URL||'redis://127.0.0.1:6379');const s=net.connect(Number(u.port||6379),u.hostname,()=>{s.end();process.exit(0)});s.on('error',()=>process.exit(1));"
+  CMD node dist/worker/healthcheck.js || exit 1
 
 CMD ["node", "dist/worker/index.js"]
 
-# Stage 3B (DEFAULT): Runner Web (Next.js standalone + migraciones SQL automáticas)
+# Stage 3B: Backup opcional (Cron diario pg_dump -> Cloudflare R2)
+FROM alpine:3.20 AS backup
+RUN apk add --no-cache postgresql16-client aws-cli tzdata
+WORKDIR /backup
+COPY scripts/pg-backup.sh /usr/local/bin/pg-backup.sh
+RUN sed -i 's/\r$//' /usr/local/bin/pg-backup.sh \
+    && chmod +x /usr/local/bin/pg-backup.sh \
+    && echo "0 3 * * * /usr/local/bin/pg-backup.sh >> /var/log/pg-backup.log 2>&1" > /etc/crontabs/root
+CMD ["crond", "-f", "-l", "2"]
+
+# Stage 3C (DEFAULT): Runner Web (Next.js standalone + migraciones SQL automáticas)
 FROM base AS web
 ENV NODE_ENV=production
 ENV PORT=3000
@@ -55,6 +70,7 @@ RUN addgroup --system --gid 1001 nodejs \
     && chown -R nextjs:nodejs /var/lib/frateli/media
 
 COPY --from=builder --chown=nextjs:nodejs /app/public ./public
+COPY --from=builder --chown=nextjs:nodejs /app/messages ./messages
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 COPY --from=builder --chown=nextjs:nodejs /app/src/db/migrations ./src/db/migrations

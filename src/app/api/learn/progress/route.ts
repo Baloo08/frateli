@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getCurrentUser } from "@/lib/auth";
+import { requireApiAuth } from "@/lib/auth";
+import { lessonBelongsToCourse } from "@/lib/permissions";
 import { query } from "@/lib/db";
 import { recalculateEnrollmentAndMaybeIssueCertificate } from "@/lib/progress";
 
@@ -13,8 +14,9 @@ const progressSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
-  const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireApiAuth();
+  if ("response" in auth) return auth.response;
+  const user = auth.user;
 
   const body = await req.json().catch(() => null);
   const parsed = progressSchema.safeParse(body);
@@ -23,12 +25,23 @@ export async function POST(req: NextRequest) {
   }
 
   const enrRes = await query<{ id: string }>(
-    `SELECT id FROM enrollments WHERE student_id = $1 AND course_id = $2 LIMIT 1`,
+    `SELECT e.id
+     FROM enrollments e
+     JOIN courses c ON c.id = e.course_id
+     WHERE e.student_id = $1
+       AND e.course_id = $2
+       AND e.status <> 'dropped'
+       AND c.status IN ('published', 'archived')
+     LIMIT 1`,
     [user.id, parsed.data.courseId]
   );
   const enr = enrRes.rows[0];
   if (!enr) {
-    return NextResponse.json({ error: "Not enrolled in this course" }, { status: 403 });
+    return NextResponse.json({ error: "Not enrolled in an active published course" }, { status: 403 });
+  }
+
+  if (!(await lessonBelongsToCourse(parsed.data.lessonId, parsed.data.courseId))) {
+    return NextResponse.json({ error: "Lesson does not belong to this course" }, { status: 403 });
   }
 
   await query(

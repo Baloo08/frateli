@@ -1,17 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth";
+import { z } from "zod";
+import { requireApiAuth } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { getObjectBuffer } from "@/lib/storage";
 import { logAudit } from "@/lib/audit";
+
+const uuidSchema = z.string().uuid();
 
 export async function GET(
   _req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireApiAuth();
+  if ("response" in auth) return auth.response;
+  const user = auth.user;
 
   const { id } = await context.params;
+  if (!uuidSchema.safeParse(id).success) {
+    return NextResponse.json({ error: "Invalid certificate id" }, { status: 400 });
+  }
   const certRes = await query<{
     id: string;
     student_id: string;

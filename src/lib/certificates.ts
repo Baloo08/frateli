@@ -1,11 +1,78 @@
 import crypto from "node:crypto";
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { PDFDocument, PDFName, PDFString, StandardFonts, rgb } from "pdf-lib";
 import QRCode from "qrcode";
 import { query } from "./db";
 import { buildCertificateHash, generateVerificationCode } from "./crypto";
-import { getEnv } from "./env";
-import { putObject } from "./storage";
+import { getAppBaseUrl } from "./env";
+import { deleteObject, putObject } from "./storage";
 import { enqueueEmail } from "./email";
+
+const WIN_ANSI_EXTRA_CODEPOINTS = new Set([
+  0x20ac, 0x201a, 0x0192, 0x201e, 0x2026, 0x2020, 0x2021, 0x02c6, 0x2030,
+  0x0160, 0x2039, 0x0152, 0x017d, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022,
+  0x2013, 0x2014, 0x02dc, 0x2122, 0x0161, 0x203a, 0x0153, 0x017e, 0x0178,
+]);
+
+const UNICODE_TRANSLIT_MAP: Record<string, string> = {
+  Ł: "L",
+  ł: "l",
+  Đ: "D",
+  đ: "d",
+  Ħ: "H",
+  ħ: "h",
+  Ŧ: "T",
+  ŧ: "t",
+  ı: "i",
+  İ: "I",
+  Ŋ: "N",
+  ŋ: "n",
+  "→": "->",
+  "←": "<-",
+  "↔": "<->",
+  "⇒": "=>",
+  "≤": "<=",
+  "≥": ">=",
+  "≠": "!=",
+};
+
+function isWinAnsiCodePoint(cp: number): boolean {
+  return (
+    (cp >= 0x20 && cp <= 0x7e) ||
+    (cp >= 0xa0 && cp <= 0xff) ||
+    WIN_ANSI_EXTRA_CODEPOINTS.has(cp)
+  );
+}
+
+export function toWinAnsiSafeText(input: string): string {
+  const out: string[] = [];
+  for (const ch of input) {
+    if (ch === "\n" || ch === "\r" || ch === "\t") {
+      out.push(" ");
+      continue;
+    }
+    const cp = ch.codePointAt(0) ?? 0;
+    if (isWinAnsiCodePoint(cp)) {
+      out.push(ch);
+      continue;
+    }
+    if (UNICODE_TRANSLIT_MAP[ch]) {
+      out.push(UNICODE_TRANSLIT_MAP[ch]);
+      continue;
+    }
+    const decomposed = ch.normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
+    let mapped = "";
+    for (const dCh of decomposed) {
+      const dCp = dCh.codePointAt(0) ?? 0;
+      if (isWinAnsiCodePoint(dCp)) {
+        mapped += dCh;
+      }
+    }
+    if (mapped) {
+      out.push(mapped);
+    }
+  }
+  return out.join("");
+}
 
 export async function issueCertificateForEnrollment(enrollmentId: string) {
   const existing = await query<{ id: string; verification_code: string }>(
@@ -74,15 +141,17 @@ export async function issueCertificateForEnrollment(enrollmentId: string) {
     studentId: info.student_id,
   });
 
-  const appUrl = getEnv().NEXT_PUBLIC_APP_URL;
+  const appUrl = getAppBaseUrl();
   const verifyUrl = `${appUrl}/verify/${verificationCode}`;
   const qrBuffer = await QRCode.toBuffer(verifyUrl, { width: 180, margin: 1 });
 
   // Build landscape A4 PDF with pdf-lib
   const pdfDoc = await PDFDocument.create();
+  const isEs = info.preferred_locale === "es";
   pdfDoc.setTitle(`Frateli Certificate - ${info.student_name}`);
   pdfDoc.setAuthor("Frateli Campus Virtual");
   pdfDoc.setSubject(info.course_title_es);
+  pdfDoc.catalog.set(PDFName.of("Lang"), PDFString.of(isEs ? "es-419" : "en-US"));
 
   const page = pdfDoc.addPage([841.89, 595.28]);
   const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
@@ -107,18 +176,17 @@ export async function issueCertificateForEnrollment(enrollmentId: string) {
     color: rgb(0.11, 0.31, 0.85),
   });
 
-  const isEs = info.preferred_locale === "es";
   page.drawText(
-    isEs ? "CERTIFICADO DE FINALIZACIÓN" : "CERTIFICATE OF COMPLETION",
+    toWinAnsiSafeText(isEs ? "CERTIFICADO DE FINALIZACIÓN" : "CERTIFICATE OF COMPLETION"),
     { x: 60, y: 455, size: 30, font: fontBold, color: rgb(0.06, 0.09, 0.16) }
   );
 
   page.drawText(
-    isEs ? "Se otorga el presente certificado a:" : "This certificate is awarded to:",
+    toWinAnsiSafeText(isEs ? "Se otorga el presente certificado a:" : "This certificate is awarded to:"),
     { x: 60, y: 405, size: 14, font: fontRegular, color: rgb(0.28, 0.33, 0.41) }
   );
 
-  page.drawText(info.student_name, {
+  page.drawText(toWinAnsiSafeText(info.student_name), {
     x: 60,
     y: 358,
     size: 28,
@@ -128,25 +196,29 @@ export async function issueCertificateForEnrollment(enrollmentId: string) {
 
   const courseTitle = isEs ? info.course_title_es : info.course_title_en;
   page.drawText(
-    isEs
-      ? `Por completar satisfactoriamente el curso: ${courseTitle}`
-      : `For successfully completing the course: ${courseTitle}`,
+    toWinAnsiSafeText(
+      isEs
+        ? `Por completar satisfactoriamente el curso: ${courseTitle}`
+        : `For successfully completing the course: ${courseTitle}`
+    ),
     { x: 60, y: 305, size: 15, font: fontRegular, color: rgb(0.12, 0.16, 0.23), maxWidth: 680 }
   );
 
   page.drawText(
-    `${isEs ? "Calificación final" : "Final grade"}: ${gradeFormatted}%  |  ${
-      isEs ? "Docente" : "Instructor"
-    }: ${teacherName}`,
+    toWinAnsiSafeText(
+      `${isEs ? "Calificación final" : "Final grade"}: ${gradeFormatted}%  |  ${
+        isEs ? "Docente" : "Instructor"
+      }: ${teacherName}`
+    ),
     { x: 60, y: 255, size: 13, font: fontRegular, color: rgb(0.28, 0.33, 0.41) }
   );
 
   page.drawText(
-    `${isEs ? "Código de verificación" : "Verification code"}: ${verificationCode}`,
+    toWinAnsiSafeText(`${isEs ? "Código de verificación" : "Verification code"}: ${verificationCode}`),
     { x: 60, y: 120, size: 12, font: fontBold, color: rgb(0.06, 0.09, 0.16) }
   );
 
-  page.drawText(verifyUrl, {
+  page.drawText(toWinAnsiSafeText(verifyUrl), {
     x: 60,
     y: 98,
     size: 10,
@@ -179,11 +251,13 @@ export async function issueCertificateForEnrollment(enrollmentId: string) {
     issued_locale: info.preferred_locale,
   };
 
-  await query(
+  const insertRes = await query<{ id: string; verification_code: string }>(
     `INSERT INTO certificates (
        id, enrollment_id, student_id, course_id, verification_code,
        verification_hash, metadata_snapshot, pdf_storage_key, issued_at
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+     ON CONFLICT (enrollment_id) DO NOTHING
+     RETURNING id, verification_code`,
     [
       certificateId,
       info.enrollment_id,
@@ -196,6 +270,19 @@ export async function issueCertificateForEnrollment(enrollmentId: string) {
       issuedAt,
     ]
   );
+
+  const inserted = insertRes.rows[0];
+  if (!inserted) {
+    await deleteObject(storageKey).catch(() => undefined);
+    const winner = await query<{ id: string; verification_code: string }>(
+      `SELECT id, verification_code FROM certificates WHERE enrollment_id = $1 LIMIT 1`,
+      [enrollmentId]
+    );
+    if (winner.rows[0]) {
+      return winner.rows[0];
+    }
+    throw new Error("Certificate conflict resolution failed");
+  }
 
   await enqueueEmail({
     recipientUserId: info.student_id,
@@ -210,5 +297,5 @@ export async function issueCertificateForEnrollment(enrollmentId: string) {
     },
   }).catch(() => undefined);
 
-  return { id: certificateId, verification_code: verificationCode };
+  return inserted;
 }

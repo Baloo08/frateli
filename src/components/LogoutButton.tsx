@@ -10,7 +10,12 @@ export function LogoutButton({ label }: { label: string }) {
   async function handleLogout() {
     setBusy(true);
     try {
-      await fetch("/api/auth/logout", { method: "POST" });
+      const res = await fetch("/api/auth/logout", { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (data?.redirectTo === "/auth/logout") {
+        window.location.assign("/auth/logout");
+        return;
+      }
       router.push("/login");
       router.refresh();
     } finally {
@@ -24,7 +29,7 @@ export function LogoutButton({ label }: { label: string }) {
       className="btn"
       onClick={handleLogout}
       disabled={busy}
-      style={{ minHeight: "38px" }}
+      style={{ minHeight: "44px" }}
     >
       {label}
     </button>

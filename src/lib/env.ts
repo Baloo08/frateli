@@ -1,8 +1,41 @@
 import { z } from "zod";
 
+export function normalizeAuth0Domain(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    throw new Error("AUTH0_DOMAIN cannot be empty");
+  }
+  let hostname = trimmed;
+  if (/^https?:\/\//i.test(trimmed)) {
+    const parsed = new URL(trimmed);
+    hostname = parsed.hostname;
+    if (process.env.NODE_ENV !== "test") {
+      console.warn(
+        `[env] AUTH0_DOMAIN included a URL scheme; normalized to bare hostname "${hostname}".`
+      );
+    }
+  } else {
+    hostname = trimmed.replace(/\/+$/, "");
+  }
+  if (
+    !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i.test(
+      hostname
+    )
+  ) {
+    throw new Error(`Invalid AUTH0_DOMAIN hostname: "${raw}"`);
+  }
+  return hostname.toLowerCase();
+}
+
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   NEXT_PUBLIC_APP_URL: z.string().default("http://localhost:3000"),
+  APP_BASE_URL: z.string().optional(),
+  AUTH0_DOMAIN: z.string().transform(normalizeAuth0Domain).optional(),
+  AUTH0_CLIENT_ID: z.string().min(1).optional(),
+  AUTH0_CLIENT_SECRET: z.string().min(1).optional(),
+  AUTH0_SECRET: z.string().optional(),
+  AUTH0_AUDIENCE: z.string().optional(),
   DATABASE_URL: z.string().default("postgresql://postgres:postgres@localhost:5432/frateli?sslmode=disable"),
   PG_POOL_MAX: z.coerce.number().int().min(1).max(50).default(10),
   REDIS_URL: z.string().optional(),
@@ -40,11 +73,15 @@ export type AppEnv = z.infer<typeof envSchema>;
 
 let cachedEnv: AppEnv | null = null;
 
+export function resetEnvCache(): void {
+  cachedEnv = null;
+}
+
 export function getEnv(): AppEnv {
   if (!cachedEnv) {
     const cleaned: Record<string, string | undefined> = {};
     for (const [k, v] of Object.entries(process.env)) {
-      cleaned[k] = v === "" ? undefined : v;
+      cleaned[k] = v === undefined || v.trim() === "" ? undefined : v;
     }
     if (!cleaned.DATABASE_URL && cleaned.POSTGRES_URL) {
       cleaned.DATABASE_URL = cleaned.POSTGRES_URL;
@@ -52,9 +89,17 @@ export function getEnv(): AppEnv {
     if (cleaned.NEXT_PUBLIC_APP_URL) {
       cleaned.NEXT_PUBLIC_APP_URL = cleaned.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "");
     }
+    if (cleaned.APP_BASE_URL) {
+      cleaned.APP_BASE_URL = cleaned.APP_BASE_URL.replace(/\/+$/, "");
+    }
     cachedEnv = envSchema.parse(cleaned);
   }
   return cachedEnv;
+}
+
+export function getAppBaseUrl(): string {
+  const env = getEnv();
+  return env.APP_BASE_URL || env.NEXT_PUBLIC_APP_URL;
 }
 
 export function getRedisQueueUrl(): string {

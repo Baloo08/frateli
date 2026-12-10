@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { query } from "@/lib/db";
+import { invalidateUserRbacCache } from "@/lib/redis";
 
 const localeSchema = z.object({
   locale: z.enum(["es", "en"]),
@@ -28,6 +29,7 @@ export async function POST(req: NextRequest) {
       user.id,
       parsed.data.locale,
     ]);
+    await invalidateUserRbacCache(user.id);
   }
 
   return NextResponse.json({ ok: true, locale: parsed.data.locale });

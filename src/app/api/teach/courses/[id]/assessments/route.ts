@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getCurrentUser } from "@/lib/auth";
-import { canManageCourse } from "@/lib/permissions";
+import { requireApiAuth } from "@/lib/auth";
+import { canManageCourse, lessonBelongsToCourse } from "@/lib/permissions";
 import { query, withTransaction } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
 import { enqueueEmail } from "@/lib/email";
+import { getAppBaseUrl } from "@/lib/env";
+import { recalculateEnrollmentAndMaybeIssueCertificate } from "@/lib/progress";
+
+const uuidSchema = z.string().uuid();
 
 const assessmentActionSchema = z.discriminatedUnion("action", [
   z.object({
@@ -51,10 +55,14 @@ export async function POST(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireApiAuth();
+  if ("response" in auth) return auth.response;
+  const user = auth.user;
 
   const { id: courseId } = await context.params;
+  if (!uuidSchema.safeParse(courseId).success) {
+    return NextResponse.json({ error: "Invalid courseId" }, { status: 400 });
+  }
   if (!(await canManageCourse(user, courseId))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -68,6 +76,9 @@ export async function POST(
   const d = parsed.data;
 
   if (d.action === "create_assessment") {
+    if (d.lessonId && !(await lessonBelongsToCourse(d.lessonId, courseId))) {
+      return NextResponse.json({ error: "Lesson does not belong to this course" }, { status: 403 });
+    }
     const assessmentId = await withTransaction(async (client) => {
       const aRes = await client.query<{ id: string }>(
         `INSERT INTO assessments (
@@ -125,7 +136,15 @@ export async function POST(
   }
 
   if (d.action === "grade_submission") {
-    const subRes = await query<{ student_id: string; email: string; full_name: string; preferred_locale: "es" | "en" }>(
+    const subRes = await query<{
+      student_id: string;
+      email: string;
+      full_name: string;
+      preferred_locale: "es" | "en";
+      assessment_type: "graded" | "practice";
+      assessment_title_es: string;
+      assessment_title_en: string;
+    }>(
       `UPDATE assessment_submissions s
        SET manual_score = $2,
            final_score_pct = $3,
@@ -133,34 +152,95 @@ export async function POST(
            teacher_feedback = $5,
            graded_by = $6,
            graded_at = now()
-       FROM users u
-       WHERE s.id = $1 AND u.id = s.student_id
-       RETURNING s.student_id, u.email, u.full_name, u.preferred_locale`,
-      [d.submissionId, d.manualScore, d.finalScorePct, d.passed, d.feedback ?? null, user.id]
+       FROM users u, assessments a
+       WHERE s.id = $1
+         AND s.assessment_id = a.id
+         AND a.course_id = $7
+         AND u.id = s.student_id
+       RETURNING s.student_id, u.email, u.full_name, u.preferred_locale,
+                 a.assessment_type, a.title_es AS assessment_title_es, a.title_en AS assessment_title_en`,
+      [d.submissionId, d.manualScore, d.finalScorePct, d.passed, d.feedback ?? null, user.id, courseId]
     );
 
     const sub = subRes.rows[0];
-    if (sub) {
-      await query(
-        `UPDATE enrollments SET final_grade_pct = $3 WHERE student_id = $1 AND course_id = $2`,
-        [sub.student_id, courseId, d.finalScorePct]
-      );
-      await enqueueEmail({
-        recipientUserId: sub.student_id,
-        recipientEmail: sub.email,
-        templateKey: "quiz_graded",
-        locale: sub.preferred_locale,
-        payload: {
-          subject: sub.preferred_locale === "es" ? "Tu evaluación ha sido calificada" : "Your assessment has been graded",
-          message:
-            sub.preferred_locale === "es"
-              ? `Nota final: ${d.finalScorePct}%. ${d.feedback || ""}`
-              : `Final score: ${d.finalScorePct}%. ${d.feedback || ""}`,
-        },
-      }).catch(() => undefined);
+    if (!sub) {
+      return NextResponse.json({ error: "Submission not found in this course" }, { status: 403 });
     }
 
-    return NextResponse.json({ ok: true });
+    let certificate: { id: string; verification_code: string } | null = null;
+    if (sub.assessment_type === "graded") {
+      const enrUpd = await query<{ id: string }>(
+        `UPDATE enrollments
+         SET final_grade_pct = COALESCE(
+           (
+             SELECT ROUND(AVG(per_ass.best_score), 2)
+             FROM (
+               SELECT MAX(s.final_score_pct) AS best_score
+               FROM assessments a
+               JOIN assessment_submissions s
+                 ON s.assessment_id = a.id
+                AND s.student_id = enrollments.student_id
+               WHERE a.course_id = enrollments.course_id
+                 AND a.is_published = true
+                 AND a.assessment_type = 'graded'
+                 AND s.final_score_pct IS NOT NULL
+               GROUP BY a.id
+             ) per_ass
+           ),
+           $3
+         )
+         WHERE student_id = $1 AND course_id = $2 AND status <> 'dropped'
+         RETURNING id`,
+        [sub.student_id, courseId, d.finalScorePct]
+      );
+      const enrollmentId = enrUpd.rows[0]?.id;
+      if (enrollmentId) {
+        const summary = await recalculateEnrollmentAndMaybeIssueCertificate(enrollmentId);
+        certificate = summary?.certificate ?? null;
+      }
+    }
+
+    await logAudit({
+      actorId: user.id,
+      actorRole: user.role,
+      portalContext: "teach",
+      action: "assessment.graded",
+      resourceType: "assessment_submission",
+      resourceId: d.submissionId,
+      afterState: {
+        finalScorePct: d.finalScorePct,
+        passed: d.passed,
+        certificateIssued: Boolean(certificate),
+      },
+    });
+
+    const assessmentTitle =
+      sub.preferred_locale === "en" ? sub.assessment_title_en : sub.assessment_title_es;
+
+    await enqueueEmail({
+      recipientUserId: sub.student_id,
+      recipientEmail: sub.email,
+      templateKey: "quiz_graded",
+      locale: sub.preferred_locale,
+      payload: {
+        fullName: sub.full_name,
+        assessmentTitle,
+        finalScorePct: String(d.finalScorePct),
+        passed: d.passed ? "true" : "false",
+        feedback: d.feedback || "",
+        gradesUrl: `${getAppBaseUrl()}/learn/grades`,
+        subject:
+          sub.preferred_locale === "es"
+            ? "Tu evaluación ha sido calificada"
+            : "Your assessment has been graded",
+        message:
+          sub.preferred_locale === "es"
+            ? `Nota final: ${d.finalScorePct}%. ${d.feedback || ""}`
+            : `Final score: ${d.finalScorePct}%. ${d.feedback || ""}`,
+      },
+    }).catch(() => undefined);
+
+    return NextResponse.json({ ok: true, certificate });
   }
 
   if (d.action === "set_accommodation") {

@@ -1,11 +1,18 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { requireRole } from "@/lib/auth";
-import { getLocale } from "@/i18n";
+import { getLocale, getMessages } from "@/i18n";
 import { query } from "@/lib/db";
 import { AppShell } from "@/components/AppShell";
 import { AdminStudioAccessClient } from "@/components/AdminStudioAccessClient";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getLocale();
+  const m = getMessages(locale);
+  return { title: m.admin.studioAccess };
+}
 
 export default async function AdminStudioAccessPage() {
   const user = await requireRole(["superadmin"]);

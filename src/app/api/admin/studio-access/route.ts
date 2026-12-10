@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getCurrentUser } from "@/lib/auth";
+import { requireApiRole } from "@/lib/auth";
 import { query, withTransaction } from "@/lib/db";
 import { invalidateUserRbacCache } from "@/lib/redis";
 import { logAudit } from "@/lib/audit";
@@ -14,10 +14,8 @@ const toggleSchema = z.object({
 });
 
 export async function GET() {
-  const admin = await getCurrentUser();
-  if (!admin || admin.role !== "superadmin") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  const auth = await requireApiRole(["superadmin"]);
+  if ("response" in auth) return auth.response;
 
   const [teachersRes, requestsRes, grantsRes] = await Promise.all([
     query(
@@ -47,10 +45,9 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const admin = await getCurrentUser();
-  if (!admin || admin.role !== "superadmin") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  const auth = await requireApiRole(["superadmin"]);
+  if ("response" in auth) return auth.response;
+  const admin = auth.user;
 
   const body = await req.json().catch(() => null);
   const parsed = toggleSchema.safeParse(body);
@@ -66,49 +63,61 @@ export async function POST(req: NextRequest) {
       id: string;
       email: string;
       full_name: string;
+      role: string;
       preferred_locale: "es" | "en";
       video_editor_enabled: boolean;
     }>(
-      `SELECT id, email, full_name, preferred_locale, video_editor_enabled
-       FROM users WHERE id = $1 AND role = 'teacher' FOR UPDATE`,
+      `SELECT id, email, full_name, role, preferred_locale, video_editor_enabled
+       FROM users WHERE id = $1 FOR UPDATE`,
       [parsed.data.teacherId]
     );
-    const teacher = tRes.rows[0];
-    if (!teacher) return null;
+    const userRow = tRes.rows[0];
+    if (!userRow) return { kind: "not_found" as const };
+    if (userRow.role !== "teacher") {
+      return { kind: "invalid_role" as const };
+    }
 
     await client.query(`UPDATE users SET video_editor_enabled = $2 WHERE id = $1`, [
-      teacher.id,
+      userRow.id,
       parsed.data.enabled,
     ]);
 
     await client.query(
       `INSERT INTO capability_grants (target_user_id, capability, granted, actor_user_id, reason)
        VALUES ($1, 'video_editor_enabled', $2, $3, $4)`,
-      [teacher.id, parsed.data.enabled, admin.id, parsed.data.reason]
+      [userRow.id, parsed.data.enabled, admin.id, parsed.data.reason]
     );
 
     if (parsed.data.requestId) {
       await client.query(
         `UPDATE capability_requests
          SET status = $2, reviewed_by = $3, review_note = $4, reviewed_at = now()
-         WHERE id = $1 AND status = 'pending'`,
+         WHERE id = $1 AND teacher_id = $5 AND status = 'pending'`,
         [
           parsed.data.requestId,
           parsed.data.enabled ? "approved" : "rejected",
           admin.id,
           parsed.data.reason,
+          userRow.id,
         ]
       );
     }
 
-    return teacher;
+    return { kind: "ok" as const, teacher: userRow };
   });
 
-  if (!target) {
+  if (target.kind === "not_found") {
     return NextResponse.json({ error: "Teacher not found" }, { status: 404 });
   }
+  if (target.kind === "invalid_role") {
+    return NextResponse.json(
+      { error: "Video Studio capability toggles apply only to teachers" },
+      { status: 400 }
+    );
+  }
+  const teacher = target.teacher;
 
-  await invalidateUserRbacCache(target.id);
+  await invalidateUserRbacCache(teacher.id);
 
   await logAudit({
     actorId: admin.id,
@@ -116,18 +125,18 @@ export async function POST(req: NextRequest) {
     portalContext: "admin",
     action: "capability.video_editor_toggled",
     resourceType: "user",
-    resourceId: target.id,
+    resourceId: teacher.id,
     reason: parsed.data.reason,
-    beforeState: { video_editor_enabled: target.video_editor_enabled },
+    beforeState: { video_editor_enabled: teacher.video_editor_enabled },
     afterState: { video_editor_enabled: parsed.data.enabled },
   });
 
   await enqueueEmail({
-    recipientUserId: target.id,
-    recipientEmail: target.email,
+    recipientUserId: teacher.id,
+    recipientEmail: teacher.email,
     templateKey: parsed.data.enabled ? "video_studio_enabled" : "video_studio_disabled",
-    locale: target.preferred_locale,
-    payload: { fullName: target.full_name, reason: parsed.data.reason },
+    locale: teacher.preferred_locale,
+    payload: { fullName: teacher.full_name, reason: parsed.data.reason },
   }).catch(() => undefined);
 
   return NextResponse.json({ ok: true, enabled: parsed.data.enabled });

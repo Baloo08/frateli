@@ -1,13 +1,20 @@
+import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { forbidden, notFound } from "next/navigation";
 import { requireRole } from "@/lib/auth";
 import { canManageCourse } from "@/lib/permissions";
-import { getLocale } from "@/i18n";
+import { getLocale, getMessages } from "@/i18n";
 import { query } from "@/lib/db";
 import { AppShell } from "@/components/AppShell";
 import { TeacherAssessmentsClient } from "@/components/TeacherAssessmentsClient";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getLocale();
+  const m = getMessages(locale);
+  return { title: m.teach.assessments };
+}
 
 export default async function TeacherAssessmentsPage({
   params,
@@ -16,7 +23,7 @@ export default async function TeacherAssessmentsPage({
 }) {
   const user = await requireRole(["teacher", "superadmin"]);
   const { id: courseId } = await params;
-  if (!(await canManageCourse(user, courseId))) redirect("/teach");
+  if (!(await canManageCourse(user, courseId))) forbidden();
 
   const locale = await getLocale(user.preferredLocale);
   const courseRes = await query<{ id: string; title_es: string; title_en: string }>(
@@ -27,21 +34,31 @@ export default async function TeacherAssessmentsPage({
   if (!course) notFound();
 
   const [assRes, subRes, enrRes] = await Promise.all([
-    query<{ id: string; title_es: string; title_en: string; passing_score_pct: string }>(
-      `SELECT id, title_es, title_en, passing_score_pct::text FROM assessments WHERE course_id = $1 ORDER BY created_at DESC`,
+    query<{
+      id: string;
+      title_es: string;
+      title_en: string;
+      assessment_type: "graded" | "practice";
+      passing_score_pct: string;
+    }>(
+      `SELECT id, title_es, title_en, assessment_type, passing_score_pct::text
+       FROM assessments WHERE course_id = $1 ORDER BY created_at DESC`,
       [courseId]
     ),
     query<{
       id: string;
       student_name: string;
-      assessment_title: string;
+      assessment_title_es: string;
+      assessment_title_en: string;
       attempt_no: number;
       final_score_pct: string | null;
       passed: boolean | null;
+      teacher_feedback: string | null;
       answers_json: Record<string, unknown>;
     }>(
-      `SELECT s.id, u.full_name AS student_name, a.title_es AS assessment_title,
-              s.attempt_no, s.final_score_pct::text, s.passed, s.answers_json
+      `SELECT s.id, u.full_name AS student_name,
+              a.title_es AS assessment_title_es, a.title_en AS assessment_title_en,
+              s.attempt_no, s.final_score_pct::text, s.passed, s.teacher_feedback, s.answers_json
        FROM assessment_submissions s
        JOIN assessments a ON a.id = s.assessment_id
        JOIN users u ON u.id = s.student_id

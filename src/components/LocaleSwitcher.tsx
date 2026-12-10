@@ -31,7 +31,7 @@ export function LocaleSwitcher({ currentLocale }: { currentLocale: Locale }) {
         aria-pressed={currentLocale === "es"}
         onClick={() => toggleLocale("es")}
         disabled={busy}
-        style={{ minHeight: "36px", padding: "4px 10px" }}
+        style={{ minHeight: "44px", minWidth: "44px", padding: "4px 10px" }}
       >
         ES
       </button>
@@ -41,7 +41,7 @@ export function LocaleSwitcher({ currentLocale }: { currentLocale: Locale }) {
         aria-pressed={currentLocale === "en"}
         onClick={() => toggleLocale("en")}
         disabled={busy}
-        style={{ minHeight: "36px", padding: "4px 10px" }}
+        style={{ minHeight: "44px", minWidth: "44px", padding: "4px 10px" }}
       >
         EN
       </button>

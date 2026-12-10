@@ -1,19 +1,17 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth";
+import { requireApiRole } from "@/lib/auth";
 import { randomToken } from "@/lib/crypto";
 import { buildGoogleConsentUrl, isGoogleOAuthConfigured } from "@/lib/google";
-import { getEnv } from "@/lib/env";
+import { getAppBaseUrl } from "@/lib/env";
 
 export async function GET() {
-  const user = await getCurrentUser();
-  if (!user || user.role !== "superadmin") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  const auth = await requireApiRole(["superadmin"]);
+  if ("response" in auth) return auth.response;
 
   if (!isGoogleOAuthConfigured()) {
     return NextResponse.redirect(
-      new URL("/admin/resources?google=missing_env", getEnv().NEXT_PUBLIC_APP_URL)
+      new URL("/admin/resources?google=missing_env", getAppBaseUrl())
     );
   }
 
@@ -22,6 +20,7 @@ export async function GET() {
   cookieStore.set("frateli_google_oauth_state", state, {
     httpOnly: true,
     sameSite: "lax",
+    secure: getAppBaseUrl().startsWith("https://"),
     path: "/",
     maxAge: 600,
   });

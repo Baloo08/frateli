@@ -5,6 +5,12 @@ dist
 .env.local
 .env.*.local
 .local-media
+.local-media-e2e
+.agents/
+DEAD_ENDS.md
+PROJECT.md
+TEST_INFRA.md
+TEST_READY.md
 *.log
 *.tsbuildinfo
 .DS_Store

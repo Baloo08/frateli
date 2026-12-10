@@ -1,11 +1,18 @@
+import type { Metadata } from "next";
 import Link from "next/link";
-import { getCurrentUser } from "@/lib/auth";
-import { getLocale } from "@/i18n";
+import { getCurrentUser, getDefaultPortalPath } from "@/lib/auth";
+import { formatNumber, getLocale, getMessages } from "@/i18n";
 import { query } from "@/lib/db";
 import { AppShell } from "@/components/AppShell";
 import { EnrollButton } from "@/components/EnrollButton";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getLocale();
+  const m = getMessages(locale);
+  return { title: m.brand };
+}
 
 export default async function HomePage() {
   const user = await getCurrentUser().catch(() => null);
@@ -19,9 +26,10 @@ export default async function HomePage() {
     title_en: string;
     description_es: string;
     description_en: string;
+    content_locale: "es" | "en";
     passing_grade_pct: string;
   }>(
-    `SELECT id, slug, title_es, title_en, description_es, description_en, passing_grade_pct::text
+    `SELECT id, slug, title_es, title_en, description_es, description_en, content_locale, passing_grade_pct::text
      FROM courses WHERE status = 'published' ORDER BY created_at DESC`
   ).catch(() => ({ rows: [] }));
 
@@ -44,13 +52,20 @@ export default async function HomePage() {
               ? "Plataforma de aprendizaje accesible (WCAG 2.1 AA), bilingüe (ES/EN), con creación asistida por Gemini IA, integración con Google Workspace/Drive, estudio de grabación de video y certificados verificables."
               : "Accessible learning platform (WCAG 2.1 AA), bilingual (ES/EN), featuring Gemini AI authoring, Google Workspace/Drive integration, built-in Video Studio, and verifiable certificates."}
           </p>
-          {!user && (
-            <div className="row" style={{ marginTop: "12px" }}>
+          <div className="row" style={{ marginTop: "12px" }}>
+            {user ? (
+              <Link href={getDefaultPortalPath(user.role)} className="btn btn-primary">
+                {isEs ? "Ir a mi portal" : "Go to my portal"}
+              </Link>
+            ) : (
               <Link href="/login" className="btn btn-primary">
                 {isEs ? "Iniciar sesión o crear cuenta" : "Sign in or create account"}
               </Link>
-            </div>
-          )}
+            )}
+            <Link href="/catalog" className="btn">
+              {isEs ? "Explorar catálogo completo" : "Browse full catalog"}
+            </Link>
+          </div>
         </section>
 
         <section>
@@ -66,15 +81,28 @@ export default async function HomePage() {
           ) : (
             <div className="grid-2">
               {coursesRes.rows.map((course) => {
-                const title = isEs ? course.title_es : course.title_en;
-                const desc = isEs ? course.description_es : course.description_en;
+                const title = isEs
+                  ? course.title_es || course.title_en
+                  : course.title_en || course.title_es;
+                const desc = isEs
+                  ? course.description_es || course.description_en
+                  : course.description_en || course.description_es;
+                const usedFallback =
+                  (isEs && !course.title_es && course.title_en) ||
+                  (!isEs && !course.title_en && course.title_es);
                 const isEnrolled = enrolledIds.has(course.id);
 
                 return (
-                  <article key={course.id} className="card stack">
+                  <article
+                    key={course.id}
+                    lang={usedFallback ? course.content_locale : undefined}
+                    className="card stack"
+                  >
                     <div>
                       <span className="badge badge-success">
-                        {isEs ? `Nota mínima: ${course.passing_grade_pct}%` : `Passing grade: ${course.passing_grade_pct}%`}
+                        {isEs
+                          ? `Nota mínima: ${formatNumber(Number(course.passing_grade_pct), locale)}%`
+                          : `Passing grade: ${formatNumber(Number(course.passing_grade_pct), locale)}%`}
                       </span>
                       <h3 style={{ marginTop: "8px", marginBottom: "6px" }}>{title}</h3>
                       <p style={{ color: "var(--text-secondary)", margin: 0 }}>{desc}</p>

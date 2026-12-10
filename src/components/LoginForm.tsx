@@ -4,7 +4,57 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Locale } from "@/i18n";
 
-export function LoginForm({ locale }: { locale: Locale }) {
+export interface LoginFormProps {
+  locale: Locale;
+  auth0Enabled?: boolean;
+  returnTo?: string | null;
+  authError?:
+    | "uninvited"
+    | "account_suspended"
+    | "invite_pending"
+    | "auth_required"
+    | "auth0_unconfigured"
+    | null;
+  auth0Email?: string | null;
+}
+
+function getAuthErrorMessage(
+  code: NonNullable<LoginFormProps["authError"]>,
+  isEs: boolean,
+  email?: string | null
+): string {
+  const emailLabel = email ? ` (${email})` : "";
+  switch (code) {
+    case "uninvited":
+      return isEs
+        ? `Tu correo${emailLabel} no está autorizado ni invitado en Frateli LMS. Solicita acceso a un administrador o inicia sesión con otra cuenta.`
+        : `Your email${emailLabel} is not authorized or invited in Frateli LMS. Contact an administrator or sign in with another account.`;
+    case "account_suspended":
+      return isEs
+        ? `Tu cuenta${emailLabel} está suspendida y no puede acceder a la plataforma.`
+        : `Your account${emailLabel} is suspended and cannot access the platform.`;
+    case "invite_pending":
+      return isEs
+        ? `Tu invitación docente${emailLabel} aún no ha sido activada. Usa el enlace de invitación de 72 horas enviado a tu correo antes de ingresar.`
+        : `Your teacher invitation${emailLabel} has not been activated yet. Use the 72-hour invite link sent to your email before signing in.`;
+    case "auth_required":
+      return isEs
+        ? "No se pudo completar la sesión con Auth0. Intenta iniciar sesión nuevamente."
+        : "Could not complete the Auth0 session. Please try signing in again.";
+    case "auth0_unconfigured":
+      return isEs
+        ? "El inicio de sesión con Auth0 aún no está configurado en este entorno."
+        : "Auth0 sign-in is not configured in this environment yet.";
+  }
+}
+
+export function LoginForm({
+  locale,
+  auth0Enabled = false,
+  returnTo = null,
+  authError = null,
+  auth0Email = null,
+}: LoginFormProps) {
   const router = useRouter();
   const isEs = locale === "es";
   const [mode, setMode] = useState<"login" | "register">("login");
@@ -15,6 +65,14 @@ export function LoginForm({ locale }: { locale: Locale }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const postLoginTarget = returnTo
+    ? `/api/auth/post-login?returnTo=${encodeURIComponent(returnTo)}`
+    : "/api/auth/post-login";
+  const auth0LoginHref = `/auth/login?returnTo=${encodeURIComponent(postLoginTarget)}`;
+  const displayedAuthError = authError
+    ? getAuthErrorMessage(authError, isEs, auth0Email)
+    : null;
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -23,7 +81,7 @@ export function LoginForm({ locale }: { locale: Locale }) {
       const endpoint = mode === "login" ? "/api/auth/login" : "/api/auth/register";
       const payload =
         mode === "login"
-          ? { email, password }
+          ? { email, password, returnTo: returnTo || undefined }
           : { fullName, email, password, preferredLocale: locale };
 
       const res = await fetch(endpoint, {
@@ -85,12 +143,41 @@ export function LoginForm({ locale }: { locale: Locale }) {
       </h1>
 
       <div aria-live="polite">
-        {error && (
-          <div className="alert alert-error" role="alert">
-            {error}
+        {(displayedAuthError || error) && (
+          <div className="alert alert-error stack" role="alert">
+            <span>{error || displayedAuthError}</span>
+            {auth0Enabled && auth0Email && (
+              <div>
+                <a href="/auth/logout" className="btn">
+                  {isEs ? "Cerrar sesión de Auth0" : "Sign out of Auth0"}
+                </a>
+              </div>
+            )}
           </div>
         )}
       </div>
+
+      {auth0Enabled && mode === "login" && (
+        <div className="stack" style={{ gap: "10px" }}>
+          <a
+            href={auth0LoginHref}
+            className="btn btn-primary"
+            style={{ width: "100%", minHeight: "44px", textAlign: "center" }}
+          >
+            {isEs ? "Continuar con Auth0 SSO" : "Continue with Auth0 SSO"}
+          </a>
+          <p
+            style={{
+              margin: 0,
+              textAlign: "center",
+              fontSize: "0.875rem",
+              color: "var(--text-secondary)",
+            }}
+          >
+            {isEs ? "o ingresa con tus credenciales locales" : "or sign in with local credentials"}
+          </p>
+        </div>
+      )}
 
       <form onSubmit={handleSubmit} aria-label={mode === "login" ? "Login" : "Register"}>
         {mode === "register" && (

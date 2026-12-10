@@ -13,7 +13,7 @@ export function getEmailQueue(): Queue {
       connection: getQueueRedis(),
       defaultJobOptions: {
         attempts: 5,
-        backoff: { type: "exponential", delay: 5000 },
+        backoff: { type: "exponential", delay: 30_000 },
         removeOnComplete: 200,
         removeOnFail: 500,
       },

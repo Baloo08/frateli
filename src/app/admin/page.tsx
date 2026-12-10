@@ -1,10 +1,17 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { requireRole } from "@/lib/auth";
-import { getLocale } from "@/i18n";
+import { getLocale, getMessages } from "@/i18n";
 import { query } from "@/lib/db";
 import { AppShell } from "@/components/AppShell";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getLocale();
+  const m = getMessages(locale);
+  return { title: m.admin.title };
+}
 
 export default async function AdminHomePage() {
   const user = await requireRole(["superadmin"]);

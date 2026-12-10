@@ -2,19 +2,20 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { query } from "@/lib/db";
 import { verifyPassword } from "@/lib/crypto";
-import { createSession, getDefaultPortalPath } from "@/lib/auth";
+import { createSession, sanitizeReturnTo } from "@/lib/auth";
 import { checkRateLimit } from "@/lib/redis";
 import { logAudit } from "@/lib/audit";
 
 const loginSchema = z.object({
   email: z.string().email(),
   password: z.string().min(1),
+  returnTo: z.string().optional(),
 });
 
 export async function POST(req: NextRequest) {
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "127.0.0.1";
-  const allowed = await checkRateLimit(`login:${ip}`, 20, 60);
-  if (!allowed) {
+  const ipAllowed = await checkRateLimit(`login:${ip}`, 10, 900);
+  if (!ipAllowed) {
     return NextResponse.json({ error: "Too many login attempts" }, { status: 429 });
   }
 
@@ -25,13 +26,19 @@ export async function POST(req: NextRequest) {
   }
 
   const email = parsed.data.email.trim().toLowerCase();
+  const acctAllowed = await checkRateLimit(`login:acct:${email}`, 5, 900);
+  if (!acctAllowed) {
+    return NextResponse.json({ error: "Too many login attempts" }, { status: 429 });
+  }
+
   const userRes = await query<{
     id: string;
     password_hash: string;
     role: "superadmin" | "teacher" | "student";
     status: "invited" | "active" | "suspended";
+    video_editor_enabled: boolean;
   }>(
-    `SELECT id, password_hash, role, status FROM users WHERE email = $1 LIMIT 1`,
+    `SELECT id, password_hash, role, status, video_editor_enabled FROM users WHERE email = $1 LIMIT 1`,
     [email]
   );
 
@@ -80,6 +87,9 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({
     ok: true,
-    redirectTo: getDefaultPortalPath(user.role),
+    redirectTo: sanitizeReturnTo(parsed.data.returnTo, {
+      role: user.role,
+      videoEditorEnabled: user.video_editor_enabled,
+    }),
   });
 }

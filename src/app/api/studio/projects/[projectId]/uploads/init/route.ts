@@ -1,25 +1,31 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getCurrentUser, hasStudioAccess } from "@/lib/auth";
+import { requireApiStudioAccess } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { getActiveStorageDriver, getPresignedPutUrl } from "@/lib/storage";
+
+const uuidSchema = z.string().uuid();
 
 const initSchema = z.object({
   contentType: z.string().default("video/webm"),
   fileName: z.string().default("recording.webm"),
+  fileSizeBytes: z.coerce.number().int().min(0).optional(),
 });
 
 export async function POST(
   req: NextRequest,
   context: { params: Promise<{ projectId: string }> }
 ) {
-  const user = await getCurrentUser();
-  if (!user || !hasStudioAccess(user)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  const auth = await requireApiStudioAccess();
+  if ("response" in auth) return auth.response;
+  const user = auth.user;
 
   const { projectId } = await context.params;
+  if (!uuidSchema.safeParse(projectId).success) {
+    return NextResponse.json({ error: "Invalid projectId" }, { status: 400 });
+  }
+
   const projRes = await query<{ owner_id: string }>(
     `SELECT owner_id FROM video_projects WHERE id = $1`,
     [projectId]
@@ -36,9 +42,27 @@ export async function POST(
     return NextResponse.json({ error: "Invalid init request" }, { status: 400 });
   }
 
+  const quotaRes = await query<{ used_bytes: string }>(
+    `SELECT COALESCE(SUM(total_size_bytes), 0)::text AS used_bytes FROM video_assets WHERE owner_id = $1`,
+    [user.id]
+  );
+  const usedBytes = Number(quotaRes.rows[0]?.used_bytes ?? "0");
+  if (user.storageQuotaBytes >= 0) {
+    const incomingBytes = parsed.data.fileSizeBytes ?? 0;
+    const exceedsQuota =
+      user.storageQuotaBytes === 0 ||
+      (parsed.data.fileSizeBytes !== undefined
+        ? usedBytes + incomingBytes > user.storageQuotaBytes
+        : usedBytes >= user.storageQuotaBytes);
+    if (exceedsQuota) {
+      return NextResponse.json({ error: "Storage quota exceeded" }, { status: 403 });
+    }
+  }
+
   const driver = getActiveStorageDriver();
   const assetId = crypto.randomUUID();
-  const ext = parsed.data.fileName.split(".").pop() || "webm";
+  const rawExt = parsed.data.fileName.split(".").pop() || "";
+  const ext = rawExt.replace(/[^a-zA-Z0-9]/g, "") || "webm";
   const rawKey = `raw/${projectId}/${assetId}.${ext}`;
 
   await query(

@@ -1,16 +1,20 @@
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUserResolution } from "@/lib/auth";
 import { saveGoogleOAuthTokens } from "@/lib/google";
-import { getEnv } from "@/lib/env";
+import { getAppBaseUrl } from "@/lib/env";
 import { logAudit } from "@/lib/audit";
 
 export async function GET(req: NextRequest) {
-  const appUrl = getEnv().NEXT_PUBLIC_APP_URL;
-  const user = await getCurrentUser();
-  if (!user || user.role !== "superadmin") {
+  const appUrl = getAppBaseUrl();
+  const resolution = await getCurrentUserResolution();
+  if (resolution.status === "anonymous") {
     return NextResponse.redirect(new URL("/login", appUrl));
   }
+  if (resolution.status !== "ok" || resolution.user.role !== "superadmin") {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+  const user = resolution.user;
 
   const code = req.nextUrl.searchParams.get("code");
   const state = req.nextUrl.searchParams.get("state");

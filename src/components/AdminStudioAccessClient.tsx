@@ -151,7 +151,7 @@ export function AdminStudioAccessClient({
                   </label>
                   <input
                     id={`reason-${t.id}`}
-                    style={{ minHeight: "40px", padding: "6px 10px", width: "100%" }}
+                    style={{ minHeight: "44px", padding: "6px 10px", width: "100%" }}
                     value={reasons[t.id] || ""}
                     onChange={(e) => setReasons({ ...reasons, [t.id]: e.target.value })}
                     placeholder={isEs ? "Motivo obligatorio..." : "Mandatory reason..."}

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getCurrentUser } from "@/lib/auth";
+import { requireApiRole } from "@/lib/auth";
+import { canManageCourse, getCourseIdForLesson } from "@/lib/permissions";
 import {
   createGoogleCalendarSession,
   createGoogleDoc,
@@ -57,10 +58,8 @@ const driveActionSchema = z.discriminatedUnion("action", [
 ]);
 
 export async function GET(req: NextRequest) {
-  const user = await getCurrentUser();
-  if (!user || (user.role !== "superadmin" && user.role !== "teacher")) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  const auth = await requireApiRole(["superadmin", "teacher"]);
+  if ("response" in auth) return auth.response;
 
   const integration = await getActiveGoogleIntegration();
   if (!integration) {
@@ -92,10 +91,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const user = await getCurrentUser();
-  if (!user || (user.role !== "superadmin" && user.role !== "teacher")) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  const auth = await requireApiRole(["superadmin", "teacher"]);
+  if ("response" in auth) return auth.response;
+  const user = auth.user;
 
   const body = await req.json().catch(() => null);
   const parsed = driveActionSchema.safeParse(body);
@@ -119,8 +117,60 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
 
+    if (data.action === "schedule_calendar") {
+      if (!(await canManageCourse(user, data.courseId))) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+      const event = await createGoogleCalendarSession({
+        summary: data.summary,
+        description: data.description,
+        startIso: data.startIso,
+        endIso: data.endIso,
+      });
+
+      await query(
+        `INSERT INTO course_calendar_events (
+           course_id, created_by, google_event_id, title, description, starts_at, ends_at, meet_link, html_link
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        [
+          data.courseId,
+          user.id,
+          event.googleEventId,
+          data.summary,
+          data.description ?? null,
+          data.startIso,
+          data.endIso,
+          event.meetLink,
+          event.htmlLink,
+        ]
+      );
+
+      return NextResponse.json({ ok: true, event });
+    }
+
+    const lessonCourseId = await getCourseIdForLesson(data.lessonId);
+    if (!lessonCourseId) {
+      return NextResponse.json({ error: "Lesson not found" }, { status: 404 });
+    }
+    if (!(await canManageCourse(user, lessonCourseId))) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
     if (data.action === "import_file") {
       const downloaded = await downloadGoogleDriveFile(data.fileId);
+      if (user.storageQuotaBytes >= 0) {
+        const usageRes = await query<{ used_bytes: string }>(
+          `SELECT COALESCE((SELECT SUM(total_size_bytes) FROM video_assets WHERE owner_id = $1), 0)::text AS used_bytes`,
+          [user.id]
+        );
+        const usedBytes = Number(usageRes.rows[0]?.used_bytes ?? "0");
+        if (
+          user.storageQuotaBytes === 0 ||
+          usedBytes + downloaded.buffer.byteLength > user.storageQuotaBytes
+        ) {
+          return NextResponse.json({ error: "Storage quota exceeded" }, { status: 403 });
+        }
+      }
       const safeName = downloaded.fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
       const key = `resources/drive/${Date.now()}-${safeName}`;
       const stored = await putObject(key, downloaded.buffer, downloaded.mimeType);
@@ -194,34 +244,6 @@ export async function POST(req: NextRequest) {
         [data.lessonId, data.title, sheet.fileId, sheet.webViewLink]
       );
       return NextResponse.json({ ok: true, resourceId: res.rows[0].id, webViewLink: sheet.webViewLink });
-    }
-
-    if (data.action === "schedule_calendar") {
-      const event = await createGoogleCalendarSession({
-        summary: data.summary,
-        description: data.description,
-        startIso: data.startIso,
-        endIso: data.endIso,
-      });
-
-      await query(
-        `INSERT INTO course_calendar_events (
-           course_id, created_by, google_event_id, title, description, starts_at, ends_at, meet_link, html_link
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-        [
-          data.courseId,
-          user.id,
-          event.googleEventId,
-          data.summary,
-          data.description ?? null,
-          data.startIso,
-          data.endIso,
-          event.meetLink,
-          event.htmlLink,
-        ]
-      );
-
-      return NextResponse.json({ ok: true, event });
     }
 
     return NextResponse.json({ error: "Unsupported action" }, { status: 400 });

@@ -1,8 +1,16 @@
+import type { Metadata } from "next";
 import { getLocale } from "@/i18n";
 import { AppShell } from "@/components/AppShell";
 import { InviteAcceptForm } from "@/components/InviteAcceptForm";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getLocale();
+  return {
+    title: locale === "es" ? "Activar cuenta docente" : "Activate Teacher Account",
+  };
+}
 
 export default async function InvitePage({
   params,

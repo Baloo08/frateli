@@ -33,21 +33,38 @@ export async function recalculateEnrollmentAndMaybeIssueCertificate(enrollmentId
   const completedLessons = Number(lessonCounts.rows[0]?.completed ?? "0");
   const progressPct = totalLessons > 0 ? Math.min(100, Number(((completedLessons / totalLessons) * 100).toFixed(2))) : 100;
 
-  // Check published assessments count
-  const assessmentCountRes = await query<{ count: string }>(
-    `SELECT COUNT(*)::text AS count FROM assessments WHERE course_id = $1 AND is_published = true`,
-    [enr.course_id]
+  // Check published graded assessments count & whether any lack a scored submission (practice packs never block completion)
+  const assessmentCountRes = await query<{ count: string; missing_count?: string }>(
+    `SELECT COUNT(*)::text AS count,
+            COUNT(*) FILTER (
+              WHERE NOT EXISTS (
+                SELECT 1
+                FROM assessment_submissions s
+                WHERE s.assessment_id = assessments.id
+                  AND s.student_id = $2
+                  AND s.final_score_pct IS NOT NULL
+              )
+            )::text AS missing_count
+     FROM assessments
+     WHERE course_id = $1
+       AND is_published = true
+       AND assessment_type = 'graded'`,
+    [enr.course_id, enr.student_id]
   );
-  const hasAssessments = Number(assessmentCountRes.rows[0]?.count ?? "0") > 0;
+  const hasGradedAssessments = Number(assessmentCountRes.rows[0]?.count ?? "0") > 0;
+  const hasUnattemptedGraded = Number(assessmentCountRes.rows[0]?.missing_count ?? "0") > 0;
 
   let effectiveGrade = enr.final_grade_pct ? Number(enr.final_grade_pct) : null;
-  if (!hasAssessments && progressPct === 100 && effectiveGrade === null) {
+  if (!hasGradedAssessments && progressPct === 100 && effectiveGrade === null) {
     effectiveGrade = 100;
   }
 
   const passingThreshold = Number(enr.passing_grade_pct);
   const completedCourse =
-    progressPct >= 100 && effectiveGrade !== null && effectiveGrade >= passingThreshold;
+    progressPct >= 100 &&
+    !hasUnattemptedGraded &&
+    effectiveGrade !== null &&
+    effectiveGrade >= passingThreshold;
 
   await query(
     `UPDATE enrollments

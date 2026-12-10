@@ -9,6 +9,10 @@ function guessContentType(key: string): string {
       return "video/mp4";
     case ".webm":
       return "video/webm";
+    case ".m3u8":
+      return "application/vnd.apple.mpegurl";
+    case ".ts":
+      return "video/mp2t";
     case ".vtt":
       return "text/vtt; charset=utf-8";
     case ".pdf":
@@ -32,9 +36,20 @@ export async function GET(
   context: { params: Promise<{ key: string[] }> }
 ) {
   const { key: keySegments } = await context.params;
-  const key = keySegments.map(decodeURIComponent).join("/");
+  if (
+    !Array.isArray(keySegments) ||
+    keySegments.length === 0 ||
+    keySegments.some((seg) => !seg || seg === "." || seg === ".." || seg.includes("\\") || seg.includes("\0"))
+  ) {
+    return NextResponse.json({ error: "Invalid media path" }, { status: 400 });
+  }
+  const key = keySegments.join("/");
   const exp = Number(req.nextUrl.searchParams.get("exp") || "0");
   const sig = req.nextUrl.searchParams.get("sig") || "";
+
+  if (!sig && !exp && /%(?![0-9A-Fa-f]{2})/.test(key)) {
+    return NextResponse.json({ error: "Invalid media path encoding" }, { status: 400 });
+  }
 
   if (!verifyMediaAccessToken(key, exp, sig)) {
     return NextResponse.json({ error: "Invalid or expired media token" }, { status: 403 });

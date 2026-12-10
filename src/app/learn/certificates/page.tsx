@@ -1,10 +1,17 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
-import { getLocale } from "@/i18n";
+import { formatDateTime, formatNumber, getLocale, getMessages } from "@/i18n";
 import { query } from "@/lib/db";
 import { AppShell } from "@/components/AppShell";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getLocale();
+  const m = getMessages(locale);
+  return { title: m.learn.certificates };
+}
 
 export default async function StudentCertificatesPage() {
   const user = await requireUser();
@@ -31,7 +38,12 @@ export default async function StudentCertificatesPage() {
     <AppShell user={user} locale={locale} activePortal="learn">
       <div className="stack">
         <div className="row">
-          <Link href="/learn" className="btn">← {isEs ? "Mi Aprendizaje" : "My Learning"}</Link>
+          <Link href="/learn" className="btn">
+            ← {isEs ? "Mi Aprendizaje" : "My Learning"}
+          </Link>
+          <Link href="/learn/grades" className="btn">
+            {isEs ? "Mis Notas" : "My Grades"}
+          </Link>
         </div>
         <section className="card">
           <h1>{isEs ? "Mis Certificados y Notas Finales" : "My Certificates & Final Grades"}</h1>
@@ -51,13 +63,16 @@ export default async function StudentCertificatesPage() {
               <article key={cert.id} className="card stack">
                 <div>
                   <span className="badge badge-success">
-                    {isEs ? `Nota final: ${cert.metadata_snapshot.final_grade_pct}%` : `Final grade: ${cert.metadata_snapshot.final_grade_pct}%`}
+                    {isEs
+                      ? `Nota final: ${formatNumber(cert.metadata_snapshot.final_grade_pct, locale)}%`
+                      : `Final grade: ${formatNumber(cert.metadata_snapshot.final_grade_pct, locale)}%`}
                   </span>
                   <h2 style={{ marginTop: "8px" }}>
                     {isEs ? cert.metadata_snapshot.course_title_es : cert.metadata_snapshot.course_title_en}
                   </h2>
                   <p className="hint">
-                    {isEs ? "Código:" : "Code:"} <code>{cert.verification_code}</code>
+                    {isEs ? "Código:" : "Code:"} <code>{cert.verification_code}</code> ·{" "}
+                    {formatDateTime(cert.issued_at, locale, user.timeZone ?? "UTC")}
                   </p>
                 </div>
                 <div className="row">

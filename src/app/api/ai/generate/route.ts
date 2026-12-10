@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getCurrentUser } from "@/lib/auth";
+import { requireApiRole } from "@/lib/auth";
 import {
+  generateInteractiveHtmlResource,
   generateLessonDraft,
   generateQuizDraft,
   generateVideoPracticePack,
@@ -9,7 +10,11 @@ import {
   generateVideoSupportPack,
   isAiConfigured,
 } from "@/lib/ai";
-import { canManageCourse } from "@/lib/permissions";
+import {
+  canManageCourse,
+  getCourseIdForLesson,
+  lessonBelongsToCourse,
+} from "@/lib/permissions";
 
 const aiRequestSchema = z.discriminatedUnion("mode", [
   z.object({
@@ -50,13 +55,26 @@ const aiRequestSchema = z.discriminatedUnion("mode", [
     questionCount: z.coerce.number().int().min(3).max(12).default(5),
     locale: z.enum(["es", "en"]).default("es"),
   }),
+  z.object({
+    mode: z.literal("html_simulation"),
+    courseId: z.string().uuid().optional(),
+    lessonId: z.string().uuid().optional(),
+    topic: z.string().trim().min(3).max(500),
+    locale: z.enum(["es", "en"]).default("es"),
+  }),
+  z.object({
+    mode: z.literal("html_minigame"),
+    courseId: z.string().uuid().optional(),
+    lessonId: z.string().uuid().optional(),
+    topic: z.string().trim().min(3).max(500),
+    locale: z.enum(["es", "en"]).default("es"),
+  }),
 ]);
 
 export async function POST(req: NextRequest) {
-  const user = await getCurrentUser();
-  if (!user || (user.role !== "superadmin" && user.role !== "teacher")) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  const auth = await requireApiRole(["superadmin", "teacher"]);
+  if ("response" in auth) return auth.response;
+  const user = auth.user;
 
   if (!(await isAiConfigured())) {
     return NextResponse.json(
@@ -77,9 +95,50 @@ export async function POST(req: NextRequest) {
   try {
     const d = parsed.data;
 
+    if (d.courseId && !(await canManageCourse(user, d.courseId))) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    if (d.mode === "html_simulation" || d.mode === "html_minigame") {
+      let resolvedCourseId = d.courseId;
+      if (d.lessonId) {
+        if (d.courseId) {
+          if (!(await lessonBelongsToCourse(d.lessonId, d.courseId))) {
+            return NextResponse.json({ error: "Lesson does not belong to course" }, { status: 403 });
+          }
+        } else {
+          const derivedCourseId = await getCourseIdForLesson(d.lessonId);
+          if (!derivedCourseId) {
+            return NextResponse.json({ error: "Lesson not found" }, { status: 404 });
+          }
+          if (!(await canManageCourse(user, derivedCourseId))) {
+            return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+          }
+          resolvedCourseId = derivedCourseId;
+        }
+      }
+
+      const resource = await generateInteractiveHtmlResource({
+        userId: user.id,
+        courseId: resolvedCourseId,
+        lessonId: d.lessonId,
+        mode: d.mode,
+        topic: d.topic,
+        locale: d.locale,
+      });
+
+      return NextResponse.json({
+        ok: true,
+        mode: d.mode,
+        draft: resource,
+        resource,
+        ...resource,
+      });
+    }
+
     if (d.mode === "video_support_pack") {
-      if (!(await canManageCourse(user, d.courseId))) {
-        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      if (!(await lessonBelongsToCourse(d.lessonId, d.courseId))) {
+        return NextResponse.json({ error: "Lesson does not belong to course" }, { status: 403 });
       }
       const pack = await generateVideoSupportPack({
         userId: user.id,
@@ -93,8 +152,8 @@ export async function POST(req: NextRequest) {
     }
 
     if (d.mode === "video_practice_pack") {
-      if (!(await canManageCourse(user, d.courseId))) {
-        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      if (!(await lessonBelongsToCourse(d.lessonId, d.courseId))) {
+        return NextResponse.json({ error: "Lesson does not belong to course" }, { status: 403 });
       }
       const pack = await generateVideoPracticePack({
         userId: user.id,

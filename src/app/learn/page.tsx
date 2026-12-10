@@ -1,15 +1,23 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
-import { getLocale } from "@/i18n";
+import { formatNumber, getLocale, getMessages, translateStatus } from "@/i18n";
 import { query } from "@/lib/db";
 import { AppShell } from "@/components/AppShell";
 
 export const dynamic = "force-dynamic";
 
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getLocale();
+  const m = getMessages(locale);
+  return { title: m.learn.title };
+}
+
 export default async function LearnHomePage() {
   const user = await requireUser();
   const locale = await getLocale(user.preferredLocale);
   const isEs = locale === "es";
+  const m = getMessages(locale);
 
   const [enrollmentsRes, certsRes] = await Promise.all([
     query<{
@@ -48,18 +56,28 @@ export default async function LearnHomePage() {
   return (
     <AppShell user={user} locale={locale} activePortal="learn">
       <div className="stack">
-        <section className="card row" style={{ justifyContent: "space-between" }}>
+        <section className="card row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
           <div>
-            <h1>{isEs ? "Portal Estudiante" : "Student Portal"}</h1>
+            <h1>{m.learn.title}</h1>
             <p style={{ color: "var(--text-secondary)", margin: 0 }}>
               {isEs
                 ? "Recibe tus cursos, completa lecciones y evaluaciones, consulta tus notas y descarga tus certificados."
                 : "Take your courses, complete lessons and quizzes, check your grades, and download certificates."}
             </p>
           </div>
-          <Link href="/learn/certificates" className="btn btn-primary">
-            {isEs ? `Mis certificados (${certsRes.rows.length})` : `My certificates (${certsRes.rows.length})`}
-          </Link>
+          <div className="row">
+            <Link href="/catalog" className="btn">
+              {m.nav.catalog}
+            </Link>
+            <Link href="/learn/grades" className="btn">
+              {m.learn.grades}
+            </Link>
+            <Link href="/learn/certificates" className="btn btn-primary">
+              {isEs
+                ? `${m.learn.certificates} (${certsRes.rows.length})`
+                : `${m.learn.certificates} (${certsRes.rows.length})`}
+            </Link>
+          </div>
         </section>
 
         <section className="stack">
@@ -68,7 +86,7 @@ export default async function LearnHomePage() {
             <div className="card stack">
               <p>{isEs ? "No estás inscrito en ningún curso aún." : "You are not enrolled in any courses yet."}</p>
               <div>
-                <Link href="/" className="btn btn-primary">
+                <Link href="/catalog" className="btn btn-primary">
                   {isEs ? "Explorar catálogo" : "Browse catalog"}
                 </Link>
               </div>
@@ -79,15 +97,17 @@ export default async function LearnHomePage() {
                 <article key={e.enrollment_id} className="card stack">
                   <div>
                     <span className={`badge ${e.status === "completed" ? "badge-success" : ""}`}>
-                      {e.status}
+                      {translateStatus(e.status, locale)}
                     </span>
                     <h3 style={{ marginTop: "8px" }}>{isEs ? e.title_es : e.title_en}</h3>
                   </div>
                   <div>
                     <label htmlFor={`prog-${e.enrollment_id}`} className="hint">
-                      {isEs ? `Progreso: ${e.progress_pct}%` : `Progress: ${e.progress_pct}%`}
+                      {isEs
+                        ? `Progreso: ${formatNumber(Number(e.progress_pct), locale)}%`
+                        : `Progress: ${formatNumber(Number(e.progress_pct), locale)}%`}
                       {e.final_grade_pct !== null &&
-                        ` · ${isEs ? "Nota" : "Grade"}: ${e.final_grade_pct}%`}
+                        ` · ${isEs ? "Nota" : "Grade"}: ${formatNumber(Number(e.final_grade_pct), locale)}%`}
                     </label>
                     <progress
                       id={`prog-${e.enrollment_id}`}

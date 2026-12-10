@@ -1,11 +1,13 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getCurrentUser } from "@/lib/auth";
-import { canManageCourse } from "@/lib/permissions";
+import { requireApiAuth } from "@/lib/auth";
+import { canManageCourse, lessonBelongsToCourse } from "@/lib/permissions";
 import { query } from "@/lib/db";
 import { putObject } from "@/lib/storage";
 import type { VisualAidItem } from "@/lib/ai";
+
+const uuidSchema = z.string().uuid();
 
 const manualSupportSchema = z.object({
   supportMdEs: z.string().default(""),
@@ -40,12 +42,20 @@ export async function POST(
   req: NextRequest,
   context: { params: Promise<{ id: string; lessonId: string }> }
 ) {
-  const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireApiAuth();
+  if ("response" in auth) return auth.response;
+  const user = auth.user;
 
   const { id: courseId, lessonId } = await context.params;
+  if (!uuidSchema.safeParse(courseId).success || !uuidSchema.safeParse(lessonId).success) {
+    return NextResponse.json({ error: "Invalid courseId or lessonId" }, { status: 400 });
+  }
   if (!(await canManageCourse(user, courseId))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  if (!(await lessonBelongsToCourse(lessonId, courseId))) {
+    return NextResponse.json({ error: "Lesson does not belong to this course" }, { status: 403 });
   }
 
   const contentType = req.headers.get("content-type") || "";

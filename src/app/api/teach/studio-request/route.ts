@@ -1,18 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getCurrentUser } from "@/lib/auth";
+import { requireApiRole } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
+import { enqueueEmail } from "@/lib/email";
+import { getAppBaseUrl } from "@/lib/env";
 
 const reqSchema = z.object({
   justification: z.string().trim().min(10, "Justification must be at least 10 characters"),
 });
 
 export async function POST(req: NextRequest) {
-  const user = await getCurrentUser();
-  if (!user || user.role !== "teacher") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  const auth = await requireApiRole(["teacher"]);
+  if ("response" in auth) return auth.response;
+  const user = auth.user;
 
   if (user.videoEditorEnabled) {
     return NextResponse.json({ ok: true, alreadyEnabled: true });
@@ -48,6 +49,41 @@ export async function POST(req: NextRequest) {
     resourceId: res.rows[0].id,
     reason: parsed.data.justification,
   });
+
+  const adminsRes = await query<{
+    id: string;
+    email: string;
+    preferred_locale: "es" | "en";
+  }>(
+    `SELECT id, email, preferred_locale
+     FROM users
+     WHERE role = 'superadmin' AND status = 'active'`
+  ).catch(() => ({ rows: [] }));
+
+  for (const admin of adminsRes.rows) {
+    await enqueueEmail({
+      recipientUserId: admin.id,
+      recipientEmail: admin.email,
+      templateKey: "video_studio_requested",
+      locale: admin.preferred_locale === "en" ? "en" : "es",
+      payload: {
+        teacherName: user.fullName,
+        teacherEmail: user.email,
+        justification: parsed.data.justification,
+        reviewUrl: `${getAppBaseUrl()}/admin/studio-access`,
+      },
+    }).catch(() => undefined);
+
+    await query(
+      `INSERT INTO notifications (user_id, type, title_es, title_en, link_path)
+       VALUES ($1, 'video_studio_requested', $2, $3, '/admin/studio-access')`,
+      [
+        admin.id,
+        `Solicitud de Video Studio de ${user.fullName}`,
+        `Video Studio access request from ${user.fullName}`,
+      ]
+    ).catch(() => undefined);
+  }
 
   return NextResponse.json({ ok: true, requestId: res.rows[0].id }, { status: 201 });
 }

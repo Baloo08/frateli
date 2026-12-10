@@ -67,5 +67,89 @@
     "teleprompter": "Teleprompter (IA)",
     "timeline": "Edición temporal y subtítulos",
     "publishToCourse": "Publicar en lección"
+  },
+  "statuses": {
+    "draft": "Borrador",
+    "pending_review": "En revisión",
+    "published": "Publicado",
+    "archived": "Archivado",
+    "invited": "Invitado",
+    "active": "Activo",
+    "suspended": "Suspendido",
+    "completed": "Completado",
+    "dropped": "Retirado",
+    "pending": "Pendiente",
+    "approved": "Aprobado",
+    "rejected": "Rechazado",
+    "recording": "Grabando",
+    "processing": "Procesando",
+    "ready": "Listo",
+    "failed": "Fallido",
+    "queued": "En cola",
+    "cancelled": "Cancelado",
+    "canceled": "Cancelado"
+  },
+  "roles": {
+    "superadmin": "Superadmin",
+    "teacher": "Docente",
+    "student": "Estudiante"
+  },
+  "lessonTypes": {
+    "video": "Video",
+    "article": "Artículo",
+    "quiz": "Evaluación"
+  },
+  "portals": {
+    "admin": "Superadmin",
+    "teach": "Docente",
+    "learn": "Estudiante",
+    "studio": "Video Studio",
+    "system": "Sistema",
+    "catalog": "Catálogo"
+  },
+  "preferences": {
+    "title": "Preferencias de Cuenta y Accesibilidad",
+    "subtitle": "Configura tu idioma preferido, zona horaria y modo de atajos de teclado (WCAG 2.1.4).",
+    "preferredLanguage": "Idioma preferido",
+    "keyboardShortcutsLabel": "Modo de atajos de teclado (WCAG 2.1.4)",
+    "shortcutSingleKey": "Tecla única habilitada (ej. Espacio, M, C, F)",
+    "shortcutModifierOnly": "Solo con modificador (Alt/Ctrl + tecla)",
+    "shortcutDisabled": "Deshabilitados (solo botones en pantalla)",
+    "timeZoneLabel": "Zona horaria",
+    "savePreferences": "Guardar preferencias",
+    "savedMessage": "Preferencias guardadas correctamente.",
+    "errorMessage": "No se pudieron guardar tus preferencias.",
+    "shortcutsReferenceTitle": "Referencia de atajos en reproductor y estudio",
+    "shortcutActionCol": "Acción",
+    "shortcutKeyCol": "Atajo",
+    "shortcutPlayPause": "Reproducir / Pausar video",
+    "shortcutMute": "Silenciar / Reactivar audio",
+    "shortcutCaptions": "Mostrar / Ocultar subtítulos",
+    "shortcutFullscreen": "Pantalla completa",
+    "shortcutSplit": "Dividir clip en el cursor (Studio)"
+  },
+  "a11y": {
+    "uploadImageLabel": "Subir imagen de diagrama",
+    "auditReasonLabel": "Motivo de auditoría",
+    "gradeModalTitle": "Calificar entrega de estudiante",
+    "scoreLabel": "Nota porcentual (0-100)",
+    "feedbackLabel": "Retroalimentación docente",
+    "submit": "Enviar",
+    "close": "Cerrar"
+  },
+  "interactive": {
+    "simulationBadge": "Simulación interactiva",
+    "minigameBadge": "Minijuego educativo",
+    "reset": "Reiniciar",
+    "fullscreen": "Pantalla completa",
+    "exitFullscreen": "Salir de pantalla completa",
+    "instructions": "Instrucciones",
+    "showInstructions": "Ver instrucciones",
+    "hideInstructions": "Ocultar instrucciones",
+    "livePreview": "Vista previa en vivo",
+    "aiGenerate": "Generar con Gemini IA",
+    "manualTab": "Edición manual HTML",
+    "saveResource": "Guardar recurso interactivo",
+    "attachToLesson": "Adjuntar a lección"
   }
 }

@@ -1,8 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import type { Locale } from "@/i18n";
+import { useRef, useState } from "react";
+import {
+  formatDateTime,
+  formatNumber,
+  getMessages,
+  translateStatus,
+  type Locale,
+} from "@/i18n/format";
 
 interface TeacherRow {
   id: string;
@@ -11,18 +17,33 @@ interface TeacherRow {
   status: string;
   preferred_locale: "es" | "en";
   video_editor_enabled: boolean;
+  storage_quota_bytes: string;
+  invite_expires_at: string | null;
   specialty_es: string | null;
+  specialty_en?: string | null;
+  can_publish_courses: boolean;
+  used_bytes: string;
 }
+
+type PendingTeacherAction =
+  | { kind: "status"; teacher: TeacherRow; nextStatus: "active" | "suspended" }
+  | { kind: "revoke_invite"; teacher: TeacherRow }
+  | { kind: "publish_cap"; teacher: TeacherRow; nextCanPublish: boolean }
+  | { kind: "quota"; teacher: TeacherRow };
 
 export function AdminTeachersClient({
   initialTeachers,
   locale,
+  timeZone = "UTC",
 }: {
   initialTeachers: TeacherRow[];
   locale: Locale;
+  timeZone?: string;
 }) {
   const router = useRouter();
   const isEs = locale === "es";
+  const m = getMessages(locale);
+
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [tempPassword, setTempPassword] = useState("");
@@ -32,6 +53,12 @@ export function AdminTeachersClient({
   const [inviteLink, setInviteLink] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const actionDialogRef = useRef<HTMLDialogElement | null>(null);
+  const [pendingAction, setPendingAction] = useState<PendingTeacherAction | null>(null);
+  const [actionReason, setActionReason] = useState("");
+  const [quotaGbInput, setQuotaGbInput] = useState("10");
+  const [dialogError, setDialogError] = useState<string | null>(null);
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -53,7 +80,7 @@ export function AdminTeachersClient({
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Error creating teacher");
+        setError(data.error || (isEs ? "Error al crear docente." : "Error creating teacher."));
         return;
       }
       setFullName("");
@@ -72,17 +99,120 @@ export function AdminTeachersClient({
     }
   }
 
-  async function toggleStatus(teacherId: string, nextStatus: "active" | "suspended") {
-    const reason = window.prompt(
-      isEs ? "Motivo de auditoría (mínimo 5 caracteres):" : "Audit reason (min 5 chars):"
-    );
-    if (!reason || reason.trim().length < 5) return;
-    await fetch("/api/admin/teachers", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ teacherId, status: nextStatus, reason }),
-    });
-    router.refresh();
+  function openActionDialog(action: PendingTeacherAction) {
+    setPendingAction(action);
+    setActionReason("");
+    setDialogError(null);
+    if (action.kind === "quota") {
+      const gb = Number(action.teacher.storage_quota_bytes) / 1073741824;
+      setQuotaGbInput(Number.isFinite(gb) && gb >= 0 ? gb.toFixed(1) : "10");
+    }
+    actionDialogRef.current?.showModal();
+  }
+
+  async function submitActionDialog(e: React.FormEvent) {
+    e.preventDefault();
+    if (!pendingAction) return;
+
+    const minLen = pendingAction.kind === "publish_cap" ? 10 : 5;
+    if (actionReason.trim().length < minLen) {
+      setDialogError(
+        isEs
+          ? `Ingresa un motivo de auditoría de al menos ${minLen} caracteres.`
+          : `Enter an audit reason of at least ${minLen} characters.`
+      );
+      return;
+    }
+
+    setBusy(true);
+    setDialogError(null);
+    setError(null);
+    setMessage(null);
+
+    try {
+      let body: Record<string, unknown>;
+      if (pendingAction.kind === "status") {
+        body = {
+          teacherId: pendingAction.teacher.id,
+          status: pendingAction.nextStatus,
+          reason: actionReason.trim(),
+        };
+      } else if (pendingAction.kind === "revoke_invite") {
+        body = {
+          teacherId: pendingAction.teacher.id,
+          action: "revoke_invite",
+          reason: actionReason.trim(),
+        };
+      } else if (pendingAction.kind === "publish_cap") {
+        body = {
+          teacherId: pendingAction.teacher.id,
+          canPublishCourses: pendingAction.nextCanPublish,
+          reason: actionReason.trim(),
+        };
+      } else {
+        const bytes = Math.max(0, Math.round(Number(quotaGbInput) * 1073741824));
+        body = {
+          teacherId: pendingAction.teacher.id,
+          storageQuotaBytes: bytes,
+          reason: actionReason.trim(),
+        };
+      }
+
+      const res = await fetch("/api/admin/teachers", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = (await res.json().catch(() => null)) as { error?: string } | null;
+      if (!res.ok || !data) {
+        setDialogError(
+          data?.error ||
+            (isEs ? "Error al actualizar docente." : "Teacher update failed.")
+        );
+        return;
+      }
+      setDialogError(null);
+      actionDialogRef.current?.close();
+      setPendingAction(null);
+      setMessage(isEs ? "Cambio aplicado y auditado." : "Change applied and audited.");
+      router.refresh();
+    } catch {
+      setDialogError(
+        isEs
+          ? "Error de conexión al actualizar docente. Intenta de nuevo."
+          : "Network error while updating teacher. Please try again."
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resendInvite(teacherId: string) {
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    setInviteLink(null);
+    try {
+      const res = await fetch("/api/admin/teachers", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ teacherId, action: "resend_invite" }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || (isEs ? "No se pudo reenviar invitación." : "Resend invite failed."));
+        return;
+      }
+      setInviteLink(data.inviteUrl || null);
+      setMessage(
+        isEs
+          ? "Nueva invitación generada por 72 horas."
+          : "New 72-hour invite generated."
+      );
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -120,8 +250,8 @@ export function AdminTeachersClient({
           <div className="field">
             <label htmlFor="t-loc">{isEs ? "Idioma preferido" : "Preferred language"}</label>
             <select id="t-loc" value={preferredLocale} onChange={(e) => setPreferredLocale(e.target.value as "es" | "en")}>
-              <option value="es">Español</option>
-              <option value="en">English</option>
+              <option value="es">{m.common.spanish}</option>
+              <option value="en">{m.common.english}</option>
             </select>
           </div>
           <div className="field">
@@ -152,44 +282,240 @@ export function AdminTeachersClient({
           <caption id="teachers-cap">{isEs ? "Listado de docentes" : "Teachers directory"}</caption>
           <thead>
             <tr>
-              <th scope="col">{isEs ? "Nombre" : "Name"}</th>
-              <th scope="col">{isEs ? "Correo" : "Email"}</th>
+              <th scope="col">{isEs ? "Docente" : "Teacher"}</th>
               <th scope="col">{isEs ? "Estado" : "Status"}</th>
-              <th scope="col">Video Studio</th>
+              <th scope="col">{isEs ? "Capacidades" : "Capabilities"}</th>
+              <th scope="col">{isEs ? "Almacenamiento" : "Storage Quota"}</th>
               <th scope="col">{isEs ? "Acciones" : "Actions"}</th>
             </tr>
           </thead>
           <tbody>
-            {initialTeachers.map((t) => (
-              <tr key={t.id}>
-                <td>{t.full_name}</td>
-                <td>{t.email}</td>
-                <td>
-                  <span className={`badge ${t.status === "active" ? "badge-success" : "badge-warning"}`}>
-                    {t.status}
-                  </span>
-                </td>
-                <td>
-                  <span className={`badge ${t.video_editor_enabled ? "badge-success" : ""}`}>
-                    {t.video_editor_enabled ? (isEs ? "Habilitado" : "Enabled") : isEs ? "Deshabilitado" : "Disabled"}
-                  </span>
-                </td>
-                <td>
-                  {t.status === "active" ? (
-                    <button type="button" className="btn" onClick={() => toggleStatus(t.id, "suspended")}>
-                      {isEs ? "Suspender" : "Suspend"}
-                    </button>
-                  ) : (
-                    <button type="button" className="btn btn-primary" onClick={() => toggleStatus(t.id, "active")}>
-                      {isEs ? "Activar" : "Activate"}
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
+            {initialTeachers.map((t) => {
+              const usedMb = Number(t.used_bytes) / (1024 * 1024);
+              const quotaGb = Number(t.storage_quota_bytes) / 1073741824;
+
+              return (
+                <tr key={t.id}>
+                  <td>
+                    <strong>{t.full_name}</strong>
+                    <div className="hint">{t.email}</div>
+                    {t.status === "invited" && t.invite_expires_at && (
+                      <div className="hint">
+                        {isEs ? "Expira:" : "Expires:"}{" "}
+                        {formatDateTime(t.invite_expires_at, locale, timeZone)}
+                      </div>
+                    )}
+                  </td>
+                  <td>
+                    <span className={`badge ${t.status === "active" ? "badge-success" : "badge-warning"}`}>
+                      {translateStatus(t.status, locale)}
+                    </span>
+                  </td>
+                  <td>
+                    <div className="stack" style={{ gap: "6px" }}>
+                      <span className={`badge ${t.video_editor_enabled ? "badge-success" : ""}`}>
+                        Studio:{" "}
+                        {t.video_editor_enabled
+                          ? isEs
+                            ? "Habilitado"
+                            : "Enabled"
+                          : isEs
+                          ? "Deshabilitado"
+                          : "Disabled"}
+                      </span>
+                      <span className={`badge ${t.can_publish_courses ? "badge-success" : "badge-warning"}`}>
+                        {isEs ? "Publicar cursos:" : "Publish courses:"}{" "}
+                        {t.can_publish_courses ? (isEs ? "Sí" : "Yes") : isEs ? "No" : "No"}
+                      </span>
+                    </div>
+                  </td>
+                  <td>
+                    <div className="stack" style={{ gap: "6px" }}>
+                      <span>
+                        {formatNumber(Number(usedMb.toFixed(1)), locale)} MB /{" "}
+                        {quotaGb > 0
+                          ? `${formatNumber(Number(quotaGb.toFixed(1)), locale)} GB`
+                          : isEs
+                          ? "Ilimitado"
+                          : "Unlimited"}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={busy}
+                        onClick={() => openActionDialog({ kind: "quota", teacher: t })}
+                      >
+                        {isEs ? "Ajustar cuota" : "Edit quota"}
+                      </button>
+                    </div>
+                  </td>
+                  <td>
+                    <div className="row">
+                      {t.status === "active" ? (
+                        <button
+                          type="button"
+                          className="btn"
+                          disabled={busy}
+                          onClick={() =>
+                            openActionDialog({ kind: "status", teacher: t, nextStatus: "suspended" })
+                          }
+                        >
+                          {isEs ? "Suspender" : "Suspend"}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          disabled={busy}
+                          onClick={() =>
+                            openActionDialog({ kind: "status", teacher: t, nextStatus: "active" })
+                          }
+                        >
+                          {isEs ? "Activar" : "Activate"}
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={busy}
+                        onClick={() =>
+                          openActionDialog({
+                            kind: "publish_cap",
+                            teacher: t,
+                            nextCanPublish: !t.can_publish_courses,
+                          })
+                        }
+                      >
+                        {t.can_publish_courses
+                          ? isEs
+                            ? "Quitar publicación"
+                            : "Disable publishing"
+                          : isEs
+                          ? "Permitir publicar"
+                          : "Allow publishing"}
+                      </button>
+
+                      {t.status === "invited" && (
+                        <>
+                          <button
+                            type="button"
+                            className="btn"
+                            disabled={busy}
+                            onClick={() => void resendInvite(t.id)}
+                          >
+                            {isEs ? "Reenviar invitación" : "Resend invite"}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-danger"
+                            disabled={busy}
+                            onClick={() =>
+                              openActionDialog({ kind: "revoke_invite", teacher: t })
+                            }
+                          >
+                            {isEs ? "Revocar invitación" : "Revoke invite"}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
+
+      {/* Accessible Audit / Quota Modal */}
+      <dialog ref={actionDialogRef} aria-labelledby="teacher-action-title" onClose={() => setDialogError(null)}>
+        <form onSubmit={submitActionDialog} className="stack">
+          <h2 id="teacher-action-title" style={{ margin: 0 }}>
+            {pendingAction?.kind === "quota"
+              ? isEs
+                ? "Actualizar cuota de almacenamiento"
+                : "Update Storage Quota"
+              : pendingAction?.kind === "publish_cap"
+              ? isEs
+                ? "Cambiar permiso de publicación"
+                : "Toggle Course Publishing Capability"
+              : pendingAction?.kind === "revoke_invite"
+              ? isEs
+                ? "Revocar invitación docente"
+                : "Revoke Teacher Invite"
+              : pendingAction?.kind === "status" && pendingAction.nextStatus === "suspended"
+              ? isEs
+                ? "Suspender cuenta docente"
+                : "Suspend Teacher Account"
+              : isEs
+              ? "Activar cuenta docente"
+              : "Activate Teacher Account"}
+          </h2>
+
+          {pendingAction && (
+            <p className="hint" style={{ margin: 0 }}>
+              {pendingAction.teacher.full_name} ({pendingAction.teacher.email})
+            </p>
+          )}
+
+          {dialogError && (
+            <div className="alert alert-error" role="alert">
+              {dialogError}
+            </div>
+          )}
+
+          {pendingAction?.kind === "quota" && (
+            <div className="field">
+              <label htmlFor="quota-gb-input">
+                {isEs ? "Cuota en GB (0 = ilimitado)" : "Quota in GB (0 = unlimited)"}
+              </label>
+              <input
+                id="quota-gb-input"
+                type="number"
+                step="0.5"
+                min={0}
+                required
+                value={quotaGbInput}
+                onChange={(e) => setQuotaGbInput(e.target.value)}
+              />
+            </div>
+          )}
+
+          <div className="field">
+            <label htmlFor="teacher-audit-reason">
+              {m.a11y.auditReasonLabel} (
+              {pendingAction?.kind === "publish_cap"
+                ? isEs
+                  ? "mín. 10 caracteres"
+                  : "min 10 chars"
+                : isEs
+                ? "mín. 5 caracteres"
+                : "min 5 chars"}
+              )
+            </label>
+            <textarea
+              id="teacher-audit-reason"
+              required
+              minLength={pendingAction?.kind === "publish_cap" ? 10 : 5}
+              value={actionReason}
+              onChange={(e) => setActionReason(e.target.value)}
+            />
+          </div>
+
+          <div className="row" style={{ justifyContent: "flex-end" }}>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => actionDialogRef.current?.close()}
+            >
+              {m.common.cancel}
+            </button>
+            <button type="submit" className="btn btn-primary" disabled={busy}>
+              {m.common.save}
+            </button>
+          </div>
+        </form>
+      </dialog>
     </div>
   );
 }

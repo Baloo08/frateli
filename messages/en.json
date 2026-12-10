@@ -67,5 +67,89 @@
     "teleprompter": "Teleprompter (AI)",
     "timeline": "Timeline trim & captions",
     "publishToCourse": "Publish to lesson"
+  },
+  "statuses": {
+    "draft": "Draft",
+    "pending_review": "Pending Review",
+    "published": "Published",
+    "archived": "Archived",
+    "invited": "Invited",
+    "active": "Active",
+    "suspended": "Suspended",
+    "completed": "Completed",
+    "dropped": "Dropped",
+    "pending": "Pending",
+    "approved": "Approved",
+    "rejected": "Rejected",
+    "recording": "Recording",
+    "processing": "Processing",
+    "ready": "Ready",
+    "failed": "Failed",
+    "queued": "Queued",
+    "cancelled": "Cancelled",
+    "canceled": "Canceled"
+  },
+  "roles": {
+    "superadmin": "Superadmin",
+    "teacher": "Teacher",
+    "student": "Student"
+  },
+  "lessonTypes": {
+    "video": "Video",
+    "article": "Article",
+    "quiz": "Assessment"
+  },
+  "portals": {
+    "admin": "Superadmin",
+    "teach": "Teacher",
+    "learn": "Student",
+    "studio": "Video Studio",
+    "system": "System",
+    "catalog": "Catalog"
+  },
+  "preferences": {
+    "title": "Account & Accessibility Preferences",
+    "subtitle": "Configure your preferred language, time zone, and keyboard shortcut mode (WCAG 2.1.4).",
+    "preferredLanguage": "Preferred language",
+    "keyboardShortcutsLabel": "Keyboard shortcuts mode (WCAG 2.1.4)",
+    "shortcutSingleKey": "Single-key shortcuts enabled (e.g., Space, M, C, F)",
+    "shortcutModifierOnly": "Modifier-only shortcuts (Alt/Ctrl + key)",
+    "shortcutDisabled": "Disabled (on-screen buttons only)",
+    "timeZoneLabel": "Time zone",
+    "savePreferences": "Save preferences",
+    "savedMessage": "Preferences saved successfully.",
+    "errorMessage": "Could not save your preferences.",
+    "shortcutsReferenceTitle": "Player & Studio keyboard shortcuts reference",
+    "shortcutActionCol": "Action",
+    "shortcutKeyCol": "Shortcut",
+    "shortcutPlayPause": "Play / Pause video",
+    "shortcutMute": "Mute / Unmute audio",
+    "shortcutCaptions": "Toggle captions",
+    "shortcutFullscreen": "Toggle fullscreen",
+    "shortcutSplit": "Split clip at playhead (Studio)"
+  },
+  "a11y": {
+    "uploadImageLabel": "Upload diagram image",
+    "auditReasonLabel": "Audit reason",
+    "gradeModalTitle": "Grade student submission",
+    "scoreLabel": "Percentage score (0-100)",
+    "feedbackLabel": "Instructor feedback",
+    "submit": "Submit",
+    "close": "Close"
+  },
+  "interactive": {
+    "simulationBadge": "Interactive Simulation",
+    "minigameBadge": "Educational Minigame",
+    "reset": "Reset",
+    "fullscreen": "Fullscreen",
+    "exitFullscreen": "Exit Fullscreen",
+    "instructions": "Instructions",
+    "showInstructions": "Show instructions",
+    "hideInstructions": "Hide instructions",
+    "livePreview": "Live Preview",
+    "aiGenerate": "Generate with Gemini AI",
+    "manualTab": "Manual HTML Editor",
+    "saveResource": "Save interactive resource",
+    "attachToLesson": "Attach to lesson"
   }
 }

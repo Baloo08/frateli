@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getCurrentUser } from "@/lib/auth";
+import { requireApiAuth } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
 
@@ -9,8 +9,9 @@ const enrollSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
-  const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireApiAuth();
+  if ("response" in auth) return auth.response;
+  const user = auth.user;
 
   const body = await req.json().catch(() => null);
   const parsed = enrollSchema.safeParse(body);
@@ -25,11 +26,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Course is not available for enrollment" }, { status: 404 });
   }
 
-  const res = await query<{ id: string }>(
+  const res = await query<{ id: string; status: string }>(
     `INSERT INTO enrollments (student_id, course_id, status)
      VALUES ($1, $2, 'active')
-     ON CONFLICT (student_id, course_id) DO UPDATE SET status = 'active'
-     RETURNING id`,
+     ON CONFLICT (student_id, course_id)
+     DO UPDATE SET status = CASE WHEN enrollments.status = 'dropped' THEN 'active' ELSE enrollments.status END
+     RETURNING id, status`,
     [user.id, parsed.data.courseId]
   );
 
@@ -40,7 +42,11 @@ export async function POST(req: NextRequest) {
     action: "enrollment.created",
     resourceType: "enrollment",
     resourceId: res.rows[0].id,
+    afterState: { courseId: parsed.data.courseId, status: res.rows[0].status },
   });
 
-  return NextResponse.json({ ok: true, enrollmentId: res.rows[0].id }, { status: 201 });
+  return NextResponse.json(
+    { ok: true, enrollmentId: res.rows[0].id, status: res.rows[0].status },
+    { status: 201 }
+  );
 }

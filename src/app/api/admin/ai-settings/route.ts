@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getCurrentUser } from "@/lib/auth";
+import { requireApiRole } from "@/lib/auth";
 import {
   deleteByokGeminiKey,
   getAiProviderStatus,
@@ -16,20 +16,17 @@ const saveSchema = z.object({
 });
 
 export async function GET() {
-  const user = await getCurrentUser();
-  if (!user || user.role !== "superadmin") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  const auth = await requireApiRole(["superadmin"]);
+  if ("response" in auth) return auth.response;
 
   const status = await getAiProviderStatus();
   return NextResponse.json(status);
 }
 
 export async function POST(req: NextRequest) {
-  const user = await getCurrentUser();
-  if (!user || user.role !== "superadmin") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  const auth = await requireApiRole(["superadmin"]);
+  if ("response" in auth) return auth.response;
+  const user = auth.user;
 
   const body = await req.json().catch(() => null);
   const parsed = saveSchema.safeParse(body);
@@ -59,12 +56,10 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE() {
-  const user = await getCurrentUser();
-  if (!user || user.role !== "superadmin") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  const auth = await requireApiRole(["superadmin"]);
+  if ("response" in auth) return auth.response;
 
-  await deleteByokGeminiKey(user.id);
+  await deleteByokGeminiKey(auth.user.id);
   const status = await getAiProviderStatus();
   return NextResponse.json({ ok: true, status });
 }

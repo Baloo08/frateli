@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getCurrentUser } from "@/lib/auth";
+import { requireApiRole } from "@/lib/auth";
 import { enqueueEmail, sendOutboxEmailNow } from "@/lib/email";
 
 const smtpTestSchema = z.object({
@@ -8,10 +8,9 @@ const smtpTestSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
-  const admin = await getCurrentUser();
-  if (!admin || admin.role !== "superadmin") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  const auth = await requireApiRole(["superadmin"]);
+  if ("response" in auth) return auth.response;
+  const admin = auth.user;
 
   const body = await req.json().catch(() => null);
   const parsed = smtpTestSchema.safeParse(body);

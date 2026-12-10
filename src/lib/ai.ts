@@ -6,6 +6,7 @@ import { query, withTransaction } from "./db";
 import { decryptSecret, encryptSecret } from "./crypto";
 import { getObjectBuffer, putObject } from "./storage";
 import { logAudit } from "./audit";
+import { sanitizeInteractiveHtml } from "./interactive-resources";
 
 export interface VisualAidItem {
   id: string;
@@ -128,12 +129,16 @@ export async function getAiProviderConfig(): Promise<{
 
   const row = rowRes.rows[0];
   if (row) {
-    return {
-      apiKey: decryptSecret(row.api_key_encrypted),
-      textModel: row.text_model || "gemini-3.8-flash",
-      imageModel: row.image_model || "gemini-nano-banana-2.1",
-      source: "byok",
-    };
+    try {
+      return {
+        apiKey: decryptSecret(row.api_key_encrypted),
+        textModel: row.text_model || "gemini-3.8-flash",
+        imageModel: row.image_model || "gemini-nano-banana-2.1",
+        source: "byok",
+      };
+    } catch (err) {
+      console.warn("[ai] Failed to decrypt stored BYOK key:", err);
+    }
   }
 
   const env = getEnv();
@@ -151,11 +156,12 @@ export async function getAiProviderConfig(): Promise<{
 
 export async function getAiProviderStatus(): Promise<AiProviderStatus> {
   const rowRes = await query<{
+    api_key_encrypted?: string;
     key_hint: string;
     text_model: string;
     image_model: string;
   }>(
-    `SELECT key_hint, text_model, image_model
+    `SELECT api_key_encrypted, key_hint, text_model, image_model
      FROM system_ai_configs
      WHERE provider = 'gemini' AND is_active = true
      LIMIT 1`
@@ -163,13 +169,23 @@ export async function getAiProviderStatus(): Promise<AiProviderStatus> {
 
   const row = rowRes.rows[0];
   if (row) {
-    return {
-      configured: true,
-      source: "byok",
-      keyHint: row.key_hint,
-      textModel: row.text_model,
-      imageModel: row.image_model,
-    };
+    let decryptable = true;
+    if (row.api_key_encrypted) {
+      try {
+        decryptSecret(row.api_key_encrypted);
+      } catch {
+        decryptable = false;
+      }
+    }
+    if (decryptable) {
+      return {
+        configured: true,
+        source: "byok",
+        keyHint: row.key_hint,
+        textModel: row.text_model,
+        imageModel: row.image_model,
+      };
+    }
   }
 
   const env = getEnv();
@@ -415,7 +431,7 @@ Include clear Markdown headings, learning objectives, practical examples, and a 
   });
 
   if (!interaction.output_text) throw new Error("Empty response from Gemini API");
-  const parsed = lessonDraftSchema.parse(JSON.parse(interaction.output_text));
+  const parsed = lessonDraftSchema.parse(parseGeminiJsonObject(interaction.output_text));
 
   await query(
     `INSERT INTO ai_generations (user_id, course_id, generation_type, model, locale, prompt_summary, output_json, tokens_used)
@@ -495,7 +511,7 @@ Use mostly single_choice (with 4 options in optionsEs and 4 matching options in 
   });
 
   if (!interaction.output_text) throw new Error("Empty response from Gemini API");
-  const parsed = quizDraftSchema.parse(JSON.parse(interaction.output_text));
+  const parsed = quizDraftSchema.parse(parseGeminiJsonObject(interaction.output_text));
 
   await query(
     `INSERT INTO ai_generations (user_id, course_id, generation_type, model, locale, prompt_summary, output_json, tokens_used)
@@ -550,7 +566,7 @@ export async function generateVideoScript(params: {
   });
 
   if (!interaction.output_text) throw new Error("Empty response from Gemini API");
-  const parsed = videoScriptSchema.parse(JSON.parse(interaction.output_text));
+  const parsed = videoScriptSchema.parse(parseGeminiJsonObject(interaction.output_text));
 
   await query(
     `INSERT INTO ai_generations (user_id, course_id, generation_type, model, locale, prompt_summary, output_json, tokens_used)
@@ -649,7 +665,7 @@ export async function generateVideoSupportPack(params: {
   );
 
   if (!interaction.output_text) throw new Error("Empty response from Gemini API");
-  const parsed = videoSupportSchema.parse(JSON.parse(interaction.output_text));
+  const parsed = videoSupportSchema.parse(parseGeminiJsonObject(interaction.output_text));
 
   const visualAids: VisualAidItem[] = [];
   for (const diag of parsed.diagrams.slice(0, 2)) {
@@ -793,7 +809,7 @@ Provide bilingual prompts, options, 0-based correctIndex, and clear educational 
   );
 
   if (!interaction.output_text) throw new Error("Empty response from Gemini API");
-  const parsed = quizDraftSchema.parse(JSON.parse(interaction.output_text));
+  const parsed = quizDraftSchema.parse(parseGeminiJsonObject(interaction.output_text));
 
   const assessmentId = await withTransaction(async (tx) => {
     const aRes = await tx.query<{ id: string }>(
@@ -849,3 +865,200 @@ Provide bilingual prompts, options, 0-based correctIndex, and clear educational 
     count: parsed.questions.length,
   };
 }
+
+const interactiveHtmlSchema = z.object({
+  titleEs: z.string().trim().min(2),
+  titleEn: z.string().trim().min(2),
+  descriptionEs: z.string().trim().default(""),
+  descriptionEn: z.string().trim().default(""),
+  instructionsEs: z.string().trim().default(""),
+  instructionsEn: z.string().trim().default(""),
+  htmlContent: z.string().trim().min(10),
+});
+
+export type InteractiveHtmlOutput = z.infer<typeof interactiveHtmlSchema> & {
+  resourceKind: "simulation" | "minigame";
+};
+
+function parseGeminiJsonObject(rawText: string): Record<string, unknown> {
+  const trimmed = rawText.trim();
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>;
+    }
+  } catch {
+    // Try stripping markdown code fences or locating outermost JSON object
+  }
+
+  const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenceMatch && fenceMatch[1]) {
+    try {
+      const parsed = JSON.parse(fenceMatch[1].trim());
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      // Fall through to brace scan
+    }
+  }
+
+  const firstBrace = trimmed.indexOf("{");
+  const lastBrace = trimmed.lastIndexOf("}");
+  if (firstBrace >= 0 && lastBrace > firstBrace) {
+    const slice = trimmed.slice(firstBrace, lastBrace + 1);
+    const parsed = JSON.parse(slice);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>;
+    }
+  }
+
+  throw new Error("Invalid JSON output from Gemini API");
+}
+
+function normalizeInteractivePayload(
+  raw: Record<string, unknown>,
+  topic: string
+): z.infer<typeof interactiveHtmlSchema> {
+  const titleEsRaw = typeof raw.titleEs === "string" ? raw.titleEs.trim() : "";
+  const titleEnRaw = typeof raw.titleEn === "string" ? raw.titleEn.trim() : "";
+  const titleEs = titleEsRaw || titleEnRaw || topic.slice(0, 120);
+  const titleEn = titleEnRaw || titleEsRaw || topic.slice(0, 120);
+  const descriptionEs =
+    typeof raw.descriptionEs === "string" ? raw.descriptionEs.trim() : "";
+  const descriptionEn =
+    typeof raw.descriptionEn === "string" ? raw.descriptionEn.trim() : descriptionEs;
+  const instructionsEs =
+    typeof raw.instructionsEs === "string" ? raw.instructionsEs.trim() : "";
+  const instructionsEn =
+    typeof raw.instructionsEn === "string" ? raw.instructionsEn.trim() : instructionsEs;
+  const htmlContent = typeof raw.htmlContent === "string" ? raw.htmlContent : "";
+
+  return interactiveHtmlSchema.parse({
+    titleEs,
+    titleEn,
+    descriptionEs,
+    descriptionEn,
+    instructionsEs,
+    instructionsEn,
+    htmlContent,
+  });
+}
+
+export async function generateInteractiveHtmlResource(params: {
+  userId: string;
+  courseId?: string;
+  lessonId?: string;
+  mode: "html_simulation" | "html_minigame";
+  topic: string;
+  locale: "es" | "en";
+}): Promise<InteractiveHtmlOutput> {
+  const { client, textModel } = await getClientWithConfig();
+  const resourceKind: "simulation" | "minigame" =
+    params.mode === "html_simulation" ? "simulation" : "minigame";
+
+  let lessonContext = "";
+  if (params.lessonId) {
+    const lRes = await query<{
+      title_es: string;
+      title_en: string;
+      content_md_es: string | null;
+    }>(
+      `SELECT title_es, title_en, content_md_es FROM lessons WHERE id = $1 LIMIT 1`,
+      [params.lessonId]
+    ).catch(() => ({ rows: [] }));
+    const lRow = lRes.rows[0];
+    if (lRow) {
+      lessonContext = `\nLesson context (${lRow.title_es} / ${lRow.title_en}): ${(lRow.content_md_es || "").slice(0, 1000)}`;
+    }
+  }
+
+  const kindInstructions =
+    resourceKind === "simulation"
+      ? `Build an interactive educational SIMULATION with sliders/inputs/controls, live visual and numeric feedback, real-time calculations or state transitions, and a Reset button.`
+      : `Build an interactive educational MINIGAME with clear challenge rounds, score & streak HUD, immediate explanatory feedback per action, and a Play Again button.`;
+
+  const prompt = `You are an educational web engineer for Frateli Campus Virtual.
+${kindInstructions}
+Topic: "${params.topic}".
+Primary UI language inside the HTML widget: ${params.locale === "es" ? "Spanish (es)" : "English (en)"}.${lessonContext}
+
+CRITICAL TECHNICAL & ACCESSIBILITY RULES for htmlContent:
+1. Return a single 100% self-contained HTML5 document with inline <style> and inline <script> only.
+2. NEVER reference external scripts, external stylesheets, CDN URLs, Google Fonts, external images, fetch(), XMLHttpRequest, window.top, window.parent, document.cookie, localStorage, sessionStorage, or <iframe>.
+3. Follow WCAG 2.1 Level AA: semantic <main>, explicit <label for="..."> on every input, high contrast (>= 4.5:1), clear :focus-visible outlines, aria-live="polite" feedback region, and responsive CSS down to 300px width.
+4. Return valid JSON with bilingual metadata (titleEs, titleEn, descriptionEs, descriptionEn, instructionsEs, instructionsEn) and htmlContent.`;
+
+  const jsonSchema = {
+    type: "object",
+    properties: {
+      titleEs: { type: "string" },
+      titleEn: { type: "string" },
+      descriptionEs: { type: "string" },
+      descriptionEn: { type: "string" },
+      instructionsEs: { type: "string" },
+      instructionsEn: { type: "string" },
+      htmlContent: { type: "string" },
+    },
+    required: [
+      "titleEs",
+      "titleEn",
+      "descriptionEs",
+      "descriptionEn",
+      "instructionsEs",
+      "instructionsEn",
+      "htmlContent",
+    ],
+  };
+
+  const interaction = await client.interactions.create({
+    model: textModel,
+    input: prompt,
+    response_format: {
+      type: "text",
+      mime_type: "application/json",
+      schema: jsonSchema,
+    },
+  });
+
+  if (!interaction.output_text) throw new Error("Empty response from Gemini API");
+
+  const rawObj = parseGeminiJsonObject(interaction.output_text);
+  const parsed = normalizeInteractivePayload(rawObj, params.topic);
+  const cleanedHtml = sanitizeInteractiveHtml(parsed.htmlContent);
+  if (!cleanedHtml || !/<\w+[\s\S]*>/.test(cleanedHtml)) {
+    throw new Error("Generated HTML content is empty or invalid");
+  }
+
+  await query(
+    `INSERT INTO ai_generations (user_id, course_id, generation_type, model, locale, prompt_summary, output_json, tokens_used)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [
+      params.userId,
+      params.courseId ?? null,
+      params.mode,
+      textModel,
+      params.locale,
+      params.topic.slice(0, 300),
+      JSON.stringify({
+        titleEs: parsed.titleEs,
+        titleEn: parsed.titleEn,
+        resourceKind,
+        htmlLength: cleanedHtml.length,
+      }),
+      interaction.usage?.total_tokens ?? 0,
+    ]
+  );
+
+  return {
+    titleEs: parsed.titleEs,
+    titleEn: parsed.titleEn,
+    descriptionEs: parsed.descriptionEs,
+    descriptionEn: parsed.descriptionEn,
+    instructionsEs: parsed.instructionsEs,
+    instructionsEn: parsed.instructionsEn,
+    resourceKind,
+    htmlContent: cleanedHtml,
+  };
+}
+

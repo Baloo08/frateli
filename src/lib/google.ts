@@ -1,5 +1,5 @@
 import { google } from "googleapis";
-import { getEnv } from "./env";
+import { getAppBaseUrl, getEnv } from "./env";
 import { query } from "./db";
 import { decryptSecret, encryptSecret } from "./crypto";
 
@@ -23,7 +23,7 @@ function createOAuth2Client() {
     throw new Error("Google OAuth client credentials are not configured");
   }
   const redirectUri =
-    env.GOOGLE_OAUTH_REDIRECT_URI || `${env.NEXT_PUBLIC_APP_URL}/api/integrations/google/callback`;
+    env.GOOGLE_OAUTH_REDIRECT_URI || `${getAppBaseUrl()}/api/integrations/google/callback`;
   return new google.auth.OAuth2(env.GOOGLE_OAUTH_CLIENT_ID, env.GOOGLE_OAUTH_CLIENT_SECRET, redirectUri);
 }
 
@@ -158,6 +158,10 @@ export async function getAuthorizedGoogleAuth() {
   return { oauth2, integration };
 }
 
+function escapeDriveQueryLiteral(value: string): string {
+  return value.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+}
+
 export async function listGoogleDriveFiles(params: { folderId?: string; queryText?: string } = {}) {
   const { oauth2, integration } = await getAuthorizedGoogleAuth();
   const drive = google.drive({ version: "v3", auth: oauth2 });
@@ -165,10 +169,10 @@ export async function listGoogleDriveFiles(params: { folderId?: string; queryTex
   const filters = ["trashed = false"];
   const targetFolder = params.folderId || integration.root_folder_id;
   if (targetFolder) {
-    filters.push(`'${targetFolder.replace(/'/g, "\\'")}' in parents`);
+    filters.push(`'${escapeDriveQueryLiteral(targetFolder)}' in parents`);
   }
   if (params.queryText?.trim()) {
-    filters.push(`name contains '${params.queryText.trim().replace(/'/g, "\\'")}'`);
+    filters.push(`name contains '${escapeDriveQueryLiteral(params.queryText.trim())}'`);
   }
 
   const res = await drive.files.list({

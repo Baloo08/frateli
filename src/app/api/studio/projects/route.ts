@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getCurrentUser, hasStudioAccess } from "@/lib/auth";
+import { requireApiStudioAccess } from "@/lib/auth";
+import { canManageCourse, getCourseIdForLesson, lessonBelongsToCourse } from "@/lib/permissions";
 import { query } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
 
@@ -12,10 +13,9 @@ const createProjectSchema = z.object({
 });
 
 export async function GET() {
-  const user = await getCurrentUser();
-  if (!user || !hasStudioAccess(user)) {
-    return NextResponse.json({ error: "Forbidden: Video Studio not enabled" }, { status: 403 });
-  }
+  const auth = await requireApiStudioAccess();
+  if ("response" in auth) return auth.response;
+  const user = auth.user;
 
   const res = await query(
     `SELECT vp.*, va.status AS asset_status, va.mp4_fallback_key, va.vtt_es_key, va.vtt_en_key
@@ -30,15 +30,31 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const user = await getCurrentUser();
-  if (!user || !hasStudioAccess(user)) {
-    return NextResponse.json({ error: "Forbidden: Video Studio not enabled" }, { status: 403 });
-  }
+  const auth = await requireApiStudioAccess();
+  if ("response" in auth) return auth.response;
+  const user = auth.user;
 
   const body = await req.json().catch(() => null);
   const parsed = createProjectSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid project payload" }, { status: 400 });
+  }
+
+  if (parsed.data.courseId && !(await canManageCourse(user, parsed.data.courseId))) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  if (parsed.data.lessonId) {
+    if (parsed.data.courseId) {
+      if (!(await lessonBelongsToCourse(parsed.data.lessonId, parsed.data.courseId))) {
+        return NextResponse.json({ error: "Lesson does not belong to course" }, { status: 403 });
+      }
+    } else {
+      const lessonCourseId = await getCourseIdForLesson(parsed.data.lessonId);
+      if (!lessonCourseId || !(await canManageCourse(user, lessonCourseId))) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+    }
   }
 
   const res = await query<{ id: string }>(

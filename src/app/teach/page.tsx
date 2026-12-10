@@ -1,11 +1,18 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { hasStudioAccess, requireRole } from "@/lib/auth";
-import { getLocale } from "@/i18n";
+import { getLocale, getMessages, translateStatus } from "@/i18n";
 import { query } from "@/lib/db";
 import { AppShell } from "@/components/AppShell";
 import { TeacherStudioRequestCard } from "@/components/TeacherStudioRequestCard";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getLocale();
+  const m = getMessages(locale);
+  return { title: m.teach.title };
+}
 
 export default async function TeachHomePage() {
   const user = await requireRole(["teacher", "superadmin"]);
@@ -70,7 +77,7 @@ export default async function TeachHomePage() {
               {coursesRes.rows.map((c) => (
                 <article key={c.id} className="card stack">
                   <div>
-                    <span className="badge">{c.status}</span>
+                    <span className="badge">{translateStatus(c.status, locale)}</span>
                     <h3 style={{ marginTop: "8px" }}>{isEs ? c.title_es : c.title_en}</h3>
                   </div>
                   <div className="row">

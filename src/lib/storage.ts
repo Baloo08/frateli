@@ -39,9 +39,17 @@ export function getActiveStorageDriver(): "local" | "s3" {
 
 function resolveSafeLocalPath(key: string): string {
   const baseDir = path.resolve(getEnv().LOCAL_STORAGE_DIR);
-  const cleanKey = key.replace(/^\/+/, "").replace(/\.\./g, "");
-  const resolved = path.resolve(baseDir, cleanKey);
-  if (!resolved.startsWith(baseDir)) {
+  if (!key || key.includes("\0") || key.includes("\\")) {
+    throw new Error("Unsafe local storage path");
+  }
+  const cleanKey = key.replace(/^\/+/, "");
+  const segments = cleanKey.split("/").filter(Boolean);
+  if (segments.length === 0 || segments.some((s) => s === "." || s === "..")) {
+    throw new Error("Unsafe local storage path");
+  }
+  const resolved = path.resolve(baseDir, ...segments);
+  const basePrefix = baseDir.endsWith(path.sep) ? baseDir : `${baseDir}${path.sep}`;
+  if (!resolved.startsWith(basePrefix)) {
     throw new Error("Unsafe local storage path");
   }
   return resolved;
