@@ -218,14 +218,21 @@ export function AdminTeachersClient({
   return (
     <div className="stack">
       <section className="card stack">
-        <h1>{isEs ? "Gestión de Docentes" : "Teacher Management"}</h1>
+        <div className="stack" style={{ gap: "6px" }}>
+          <h1 style={{ margin: 0 }}>{isEs ? "Gestión de Docentes" : "Teacher Management"}</h1>
+          <p className="prose" style={{ color: "var(--text-secondary)", margin: 0 }}>
+            {isEs
+              ? "Invita docentes, gestiona permisos de publicación y ajusta cuotas de almacenamiento."
+              : "Invite instructors, manage publishing permissions, and configure storage quotas."}
+          </p>
+        </div>
         <div aria-live="polite">
           {error && <div className="alert alert-error" role="alert">{error}</div>}
           {message && (
             <div className="alert alert-success">
               {message}
               {inviteLink && (
-                <p style={{ marginTop: "8px", wordBreak: "break-all" }}>
+                <p style={{ marginTop: "8px", marginBottom: 0, overflowWrap: "anywhere" }}>
                   <strong>{isEs ? "Enlace directo de invitación:" : "Direct invite URL:"}</strong>{" "}
                   <code>{inviteLink}</code>
                 </p>
@@ -269,7 +276,7 @@ export function AdminTeachersClient({
                 : "If left blank, an email invite token link is generated."}
             </span>
           </div>
-          <div style={{ display: "flex", alignItems: "flex-end", paddingBottom: "14px" }}>
+          <div style={{ display: "flex", alignItems: "flex-end", paddingBottom: "14px", flexWrap: "wrap" }}>
             <button type="submit" className="btn btn-primary" disabled={busy}>
               {busy ? (isEs ? "Creando..." : "Creating...") : isEs ? "Crear usuario docente" : "Create teacher user"}
             </button>
@@ -307,7 +314,15 @@ export function AdminTeachersClient({
                     )}
                   </td>
                   <td>
-                    <span className={`badge ${t.status === "active" ? "badge-success" : "badge-warning"}`}>
+                    <span
+                      className={`badge ${
+                        t.status === "active"
+                          ? "badge-success"
+                          : t.status === "suspended"
+                          ? "badge-danger"
+                          : "badge-warning"
+                      }`}
+                    >
                       {translateStatus(t.status, locale)}
                     </span>
                   </td>

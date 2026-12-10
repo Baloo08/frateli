@@ -3,6 +3,9 @@
   "skipToMain": "Saltar al contenido principal",
   "nav": {
     "catalog": "Catálogo",
+    "playbook": "Método Nous",
+    "checkout": "Inscripción",
+    "privacidad": "Privacidad",
     "admin": "Superadmin",
     "teach": "Docente",
     "learn": "Estudiante",
@@ -151,5 +154,84 @@
     "manualTab": "Edición manual HTML",
     "saveResource": "Guardar recurso interactivo",
     "attachToLesson": "Adjuntar a lección"
+  },
+  "footer": {
+    "navigationLabel": "Navegación legal e institucional",
+    "catalogLink": "Catálogo de cursos",
+    "playbookLink": "Método Nous",
+    "checkoutLink": "Inscripción y matrícula",
+    "privacyLink": "Política de Privacidad (Ley N.° 8968)",
+    "copyright": "Frateli Campus Virtual · Costa Rica · Preparación académica independiente"
+  },
+  "legal": {
+    "disclaimerTitle": "Aviso de independencia institucional",
+    "disclaimerBody": "Frateli Campus Virtual es una plataforma educativa privada e independiente. No pertenece, no está afiliada, ni cuenta con patrocinio o aval oficial del Ministerio de Educación Pública (MEP), la Dirección de Gestión y Evaluación de la Calidad (DGEC) ni del Tribunal Supremo de Elecciones (TSE) de Costa Rica. Nuestros cursos preparatorios y certificados internos no sustituyen títulos, exámenes ni certificaciones oficiales del MEP.",
+    "consentLabelPrefix": "Acepto el consentimiento informado (Ley N.° 8968 / PRODHAB) para el tratamiento de mis datos personales según la",
+    "consentPrivacyLink": "Política de Privacidad",
+    "consentRequiredError": "Para continuar, es necesario aceptar el consentimiento informado de la Ley N.° 8968 (PRODHAB)."
+  },
+  "landing": {
+    "eyebrow": "Convocatoria 01-2027 · Preparación MEP-DGEC",
+    "title": "Estudio sereno y riguroso para tus pruebas de madurez y bachillerato",
+    "subtitle": "En Frateli trabajamos con el Enfoque Nous: seis etapas claras para comprender procesos históricos, evitar trampas frecuentes de examen y fortalecer tu expresión escrita y oral sin presiones ruidosas.",
+    "ctaCatalog": "Explorar cursos",
+    "ctaEnroll": "Inscribirme",
+    "ctaPlaybook": "Conocer el método Nous",
+    "ctaPortal": "Ir a mi portal",
+    "nousSectionTitle": "Ciclo de aprendizaje Nous en 6 etapas",
+    "nousSectionIntro": "Cada unidad avanza con calma de la pregunta inicial a la práctica guiada y al cierre reflexivo.",
+    "coursesTitle": "Cursos publicados disponibles",
+    "coursesEmpty": "Aún no hay cursos publicados. El superadministrador puede habilitar cursos desde /admin.",
+    "openCourse": "Ir al curso",
+    "enrollNow": "Inscribirme"
+  },
+  "playbook": {
+    "title": "Playbook del Método Nous-STEAM",
+    "subtitle": "Guía abierta de nuestro ciclo pedagógico de seis etapas para estudiantes y docentes de Convocatoria 01-2027.",
+    "ctaEnroll": "Iniciar inscripción",
+    "ctaCatalog": "Ver catálogo de cursos"
+  },
+  "privacidad": {
+    "title": "Política de Privacidad y Protección de Datos (Ley N.° 8968)",
+    "subtitle": "Información clara sobre cómo cuidamos tus datos personales conforme a la Ley N.° 8968 de Costa Rica, su Reglamento DE-37554-JP y las disposiciones de la PRODHAB.",
+    "contactEmail": "privacidad@frateli.edu",
+    "arcoSla": "Atendemos toda solicitud de derechos ARCO en un plazo máximo de 5 días hábiles."
+  },
+  "checkout": {
+    "title": "Inscripción a Cursos Frateli",
+    "subtitle": "Selecciona el curso o paquete preparatorio de la Convocatoria 01-2027, revisa tu consentimiento informado y comienza a estudiar de inmediato.",
+    "selectCourses": "Cursos disponibles para inscripción",
+    "noCourseSelected": "Selecciona al menos un curso publicado para continuar.",
+    "invalidName": "Ingresa tu nombre completo (mínimo 2 caracteres).",
+    "invalidEmail": "Ingresa un correo electrónico válido.",
+    "invalidPassword": "Define una contraseña de al menos 8 caracteres.",
+    "submitNew": "Crear cuenta e inscribirme",
+    "submitExisting": "Confirmar inscripción",
+    "processing": "Procesando inscripción...",
+    "existingUserNote": "Has iniciado sesión como",
+    "emailExistsAction": "Ir a iniciar sesión"
+  },
+  "nous": {
+    "stage1Label": "1. Anclaje Nepsis",
+    "stage2Label": "2. Micro-cápsula",
+    "stage3Label": "3. Notas 10-10-10",
+    "stage4Label": "4. Ejemplos resueltos",
+    "stage5Label": "5. Práctica y Autopsia",
+    "stage6Label": "6. Praxis: Servimos educando",
+    "videoPausedTitle": "Pausa activa de reflexión",
+    "videoUnlocked": "Pausa activa completada. Ya puedes continuar la reproducción.",
+    "dilemmaRequired": "Responde el mini-dilema de la micro-cápsula para continuar.",
+    "mepThreshold": "Umbral de aprobación MEP: 70/100",
+    "axisBreakdownTitle": "Desglose por eje temático",
+    "guideFeedbackHeading": "Revisemos este detalle juntos",
+    "trapAnacronismo": "Anacronismo",
+    "trapAbsoluto": "Absoluto",
+    "trapCausaInvertida": "Causa invertida",
+    "trapFueraDeContexto": "Fuera de contexto",
+    "praxisMotto": "Servimos educando",
+    "wordCountLabel": "Palabras escritas",
+    "minWordsNotice": "Mínimo requerido: 200 palabras.",
+    "openCompanion": "Ir al Taller de Español",
+    "enrollAndOpenCompanion": "Inscribirme y abrir Taller de Español"
   }
 }

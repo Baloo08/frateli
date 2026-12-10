@@ -957,12 +957,12 @@ export function TeacherCourseClient({
       {/* Post-Video AI Suggestions Banner */}
       {suggestedLesson && (
         <section
-          className="card stack"
-          style={{ border: "2px solid var(--brand)", background: "#EFF6FF" }}
+          className="card-calm stack"
+          style={{ border: "1.5px solid var(--brand)" }}
           aria-label={isEs ? "Sugerencias inteligentes para el video" : "Smart suggestions for your video"}
         >
           <div className="row" style={{ justifyContent: "space-between" }}>
-            <h2 style={{ margin: 0, color: "#0F172A" }}>
+            <h2 style={{ margin: 0, color: "var(--text-primary)" }}>
               {isEs
                 ? `Sugerencias para la lección: "${suggestedLesson.title_es}"`
                 : `Suggestions for lesson: "${suggestedLesson.title_en}"`}
@@ -977,14 +977,14 @@ export function TeacherCourseClient({
                 : "Active lesson"}
             </span>
           </div>
-          <p style={{ margin: 0, color: "#334155" }}>
+          <p className="prose" style={{ margin: 0, color: "var(--text-secondary)" }}>
             {isEs
               ? "Tras subir o grabar el video, puedes pedirle a la IA (usando la clave BYOK configurada por el superadmin) que genere automáticamente el material de apoyo visual estilo Napkin y las prácticas interactivas, o crearlos tú mismo en Modo Fácil."
               : "After uploading or recording your video, ask AI (via Superadmin BYOK key) to generate Napkin-style visual study support and automatic practice items, or build them easily yourself."}
           </p>
 
           <div className="field" style={{ marginBottom: 0 }}>
-            <label htmlFor="ai-hint" style={{ color: "#0F172A" }}>
+            <label htmlFor="ai-hint">
               {isEs ? "Enfoque o instrucciones opcionales para la IA" : "Optional topic focus for AI"}
             </label>
             <input
@@ -1021,11 +1021,11 @@ export function TeacherCourseClient({
             </a>
           </div>
           {!aiConfigured && (
-            <span className="hint" style={{ color: "#B45309" }}>
+            <div className="alert alert-guide" role="status">
               {isEs
                 ? "Nota: El superadministrador aún no configura la clave BYOK de Gemini en /admin/resources; puedes usar el Modo Fácil manual aquí abajo."
                 : "Note: Superadmin has not configured the BYOK Gemini key in /admin/resources yet; you can still use the Easy Manual Builder below."}
-            </span>
+            </div>
           )}
         </section>
       )}
@@ -1110,15 +1110,15 @@ export function TeacherCourseClient({
                 : "Google Drive not connected (/admin/resources)"}
             </button>
             {driveFiles.length > 0 && (
-              <ul style={{ paddingLeft: "18px" }}>
+              <ul style={{ paddingLeft: "18px", margin: 0 }} className="stack">
                 {driveFiles.map((f) => (
-                  <li key={f.id} style={{ marginBottom: "8px" }}>
-                    <span>{f.name}</span>{" "}
+                  <li key={f.id} className="row" style={{ justifyContent: "space-between" }}>
+                    <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{f.name}</span>
                     {f.mimeType !== "application/vnd.google-apps.folder" && (
                       <button
                         type="button"
                         className="btn"
-                        style={{ minHeight: "44px", padding: "6px 12px", marginLeft: "8px" }}
+                        style={{ minHeight: "44px", padding: "6px 12px" }}
                         onClick={() => importFromDrive(f.id)}
                       >
                         {isEs ? "Importar" : "Import"}
@@ -1207,7 +1207,17 @@ export function TeacherCourseClient({
                             copy[idx] = { ...copy[idx], label: e.target.value };
                             setDiagNodes(copy);
                           }}
-                          style={{ flex: 1, minHeight: "44px", padding: "6px 10px" }}
+                          style={{
+                            flex: "1 1 130px",
+                            minWidth: 0,
+                            minHeight: "46px",
+                            padding: "10px 12px",
+                            fontSize: "1rem",
+                            borderRadius: "8px",
+                            border: "1.5px solid var(--border-strong)",
+                            background: "var(--bg-surface)",
+                            color: "var(--text-primary)",
+                          }}
                         />
                         <input
                           aria-label={isEs ? `Nodo ${idx + 1} detalle` : `Node ${idx + 1} detail`}
@@ -1217,7 +1227,17 @@ export function TeacherCourseClient({
                             copy[idx] = { ...copy[idx], detail: e.target.value };
                             setDiagNodes(copy);
                           }}
-                          style={{ flex: 2, minHeight: "44px", padding: "6px 10px" }}
+                          style={{
+                            flex: "2 1 180px",
+                            minWidth: 0,
+                            minHeight: "46px",
+                            padding: "10px 12px",
+                            fontSize: "1rem",
+                            borderRadius: "8px",
+                            border: "1.5px solid var(--border-strong)",
+                            background: "var(--bg-surface)",
+                            color: "var(--text-primary)",
+                          }}
                         />
                       </div>
                     ))}
@@ -1366,7 +1386,17 @@ export function TeacherCourseClient({
                               copy[idx] = { ...copy[idx], options: opts };
                               setPracticeItems(copy);
                             }}
-                            style={{ flex: 1, minHeight: "44px", padding: "6px 10px" }}
+                            style={{
+                              flex: "1 1 180px",
+                              minWidth: 0,
+                              minHeight: "46px",
+                              padding: "10px 12px",
+                              fontSize: "1rem",
+                              borderRadius: "8px",
+                              border: "1.5px solid var(--border-strong)",
+                              background: "var(--bg-surface)",
+                              color: "var(--text-primary)",
+                            }}
                           />
                         </div>
                       ))}
@@ -1479,15 +1509,20 @@ export function TeacherCourseClient({
 
       {/* AI Lesson Draft + Google Docs/Slides */}
       <section className="card stack">
-        <h2>{isEs ? "Generador de Lección Completa con IA + Google Docs/Slides" : "AI Full Lesson Draft + Google Docs/Slides"}</h2>
+        <h2 style={{ margin: 0 }}>{isEs ? "Generador de Lección Completa con IA + Google Docs/Slides" : "AI Full Lesson Draft + Google Docs/Slides"}</h2>
         <div className="row">
-          <input
-            aria-label={isEs ? "Tema de la nueva lección" : "New lesson topic"}
-            value={aiTopic}
-            onChange={(e) => setAiTopic(e.target.value)}
-            placeholder={isEs ? "Tema de la lección..." : "Lesson topic..."}
-            style={{ flex: 1, minHeight: "44px", padding: "8px 12px" }}
-          />
+          <div className="field" style={{ flex: "1 1 220px", minWidth: 0, marginBottom: 0 }}>
+            <label htmlFor="ai-lesson-topic" className="visually-hidden">
+              {isEs ? "Tema de la nueva lección" : "New lesson topic"}
+            </label>
+            <input
+              id="ai-lesson-topic"
+              aria-label={isEs ? "Tema de la nueva lección" : "New lesson topic"}
+              value={aiTopic}
+              onChange={(e) => setAiTopic(e.target.value)}
+              placeholder={isEs ? "Tema de la lección..." : "Lesson topic..."}
+            />
+          </div>
           <button type="button" className="btn btn-primary" disabled={busy || !aiConfigured} onClick={generateAiLesson}>
             {isEs ? "Generar borrador bilingüe IA" : "Generate AI bilingual draft"}
           </button>
@@ -1581,7 +1616,7 @@ export function TeacherCourseClient({
         {modules.map((mod, modIdx) => {
           const modLessons = lessons.filter((l) => l.module_id === mod.id);
           return (
-            <div key={mod.id} className="card stack" style={{ background: "var(--bg-muted)" }}>
+            <div key={mod.id} className="card-calm stack">
               <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
                 <h3 style={{ margin: 0 }}>{isEs ? mod.title_es : mod.title_en}</h3>
                 <div className="row">

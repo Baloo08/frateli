@@ -75,10 +75,10 @@ export function PreferencesClient({
   }
 
   return (
-    <div className="stack" style={{ maxWidth: "780px", margin: "0 auto" }}>
+    <div className="stack" style={{ maxWidth: "780px", margin: "0 auto", width: "100%" }}>
       <section className="card stack">
-        <h1>{m.preferences.title}</h1>
-        <p style={{ color: "var(--text-secondary)", margin: 0 }}>{m.preferences.subtitle}</p>
+        <h1 style={{ margin: 0 }}>{m.preferences.title}</h1>
+        <p className="prose" style={{ color: "var(--text-secondary)", margin: 0 }}>{m.preferences.subtitle}</p>
 
         <div aria-live="polite">
           {statusMessage && <div className="alert alert-success">{statusMessage}</div>}
@@ -106,13 +106,15 @@ export function PreferencesClient({
           <fieldset
             style={{
               border: "1px solid var(--border-subtle)",
-              borderRadius: "8px",
-              padding: "14px",
+              borderRadius: "var(--radius)",
+              padding: "16px",
+              minWidth: 0,
+              maxWidth: "100%",
             }}
           >
-            <legend style={{ fontWeight: 700 }}>{m.preferences.keyboardShortcutsLabel}</legend>
+            <legend style={{ fontWeight: 700, fontSize: "0.9375rem" }}>{m.preferences.keyboardShortcutsLabel}</legend>
             <div className="stack" style={{ gap: "10px", marginTop: "6px" }}>
-              <label className="row" style={{ minHeight: "44px", cursor: "pointer" }}>
+              <label className="choice-row">
                 <input
                   type="radio"
                   name="keyboardShortcutsMode"
@@ -123,7 +125,7 @@ export function PreferencesClient({
                 <span>{m.preferences.shortcutSingleKey}</span>
               </label>
 
-              <label className="row" style={{ minHeight: "44px", cursor: "pointer" }}>
+              <label className="choice-row">
                 <input
                   type="radio"
                   name="keyboardShortcutsMode"
@@ -134,7 +136,7 @@ export function PreferencesClient({
                 <span>{m.preferences.shortcutModifierOnly}</span>
               </label>
 
-              <label className="row" style={{ minHeight: "44px", cursor: "pointer" }}>
+              <label className="choice-row">
                 <input
                   type="radio"
                   name="keyboardShortcutsMode"

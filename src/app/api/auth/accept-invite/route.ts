@@ -9,6 +9,7 @@ import { logAudit } from "@/lib/audit";
 const acceptSchema = z.object({
   token: z.string().min(16),
   password: z.string().min(8).max(128),
+  consent8968: z.boolean().optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -16,6 +17,12 @@ export async function POST(req: NextRequest) {
   const parsed = acceptSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid token or password (min 8 chars)" }, { status: 400 });
+  }
+  if (parsed.data.consent8968 === false) {
+    return NextResponse.json(
+      { error: "Debe aceptar el consentimiento informado (Ley N.° 8968).", code: "consent_required" },
+      { status: 400 }
+    );
   }
 
   const tokenHash = sha256Hex(parsed.data.token);
@@ -37,14 +44,17 @@ export async function POST(req: NextRequest) {
   }
 
   const passwordHash = await hashPassword(parsed.data.password);
+  const consentAccepted = parsed.data.consent8968 === true;
   await query(
     `UPDATE users
      SET password_hash = $2,
          status = 'active',
          invite_token_hash = NULL,
-         invite_expires_at = NULL
+         invite_expires_at = NULL,
+         consent_8968_accepted_at = CASE WHEN $3::boolean THEN COALESCE(consent_8968_accepted_at, now()) ELSE consent_8968_accepted_at END,
+         consent_8968_version = CASE WHEN $3::boolean THEN 'ley-8968-v1' ELSE consent_8968_version END
      WHERE id = $1`,
-    [user.id, passwordHash]
+    [user.id, passwordHash, consentAccepted]
   );
 
   await invalidateUserRbacCache(user.id);

@@ -67,9 +67,9 @@ export function AdminStudioAccessClient({
 
   return (
     <div className="stack">
-      <section className="card">
-        <h1>{isEs ? "Control de Acceso al Video Studio (/studio)" : "Video Studio Access Control (/studio)"}</h1>
-        <p style={{ color: "var(--text-secondary)" }}>
+      <section className="card stack">
+        <h1 style={{ margin: 0 }}>{isEs ? "Control de Acceso al Video Studio (/studio)" : "Video Studio Access Control (/studio)"}</h1>
+        <p className="prose" style={{ color: "var(--text-secondary)", margin: 0 }}>
           {isEs
             ? "Inicialmente solo el Superadministrador tiene acceso a /studio. Aquí puedes habilitarlo o revocarlo para docentes específicos con auditoría obligatoria."
             : "Initially only Superadmin has access to /studio. Enable or revoke teacher access here with mandatory audit logging."}
@@ -79,11 +79,11 @@ export function AdminStudioAccessClient({
 
       {requests.some((r) => r.status === "pending") && (
         <section className="card stack">
-          <h2>{isEs ? "Solicitudes pendientes de docentes" : "Pending Teacher Requests"}</h2>
+          <h2 style={{ margin: 0 }}>{isEs ? "Solicitudes pendientes de docentes" : "Pending Teacher Requests"}</h2>
           {requests
             .filter((r) => r.status === "pending")
             .map((req) => (
-              <div key={req.id} className="card stack" style={{ background: "var(--bg-muted)" }}>
+              <div key={req.id} className="card-calm stack">
                 <strong>{req.teacher_name} ({req.teacher_email})</strong>
                 <p style={{ margin: 0 }}>{req.justification}</p>
                 <div className="field" style={{ marginBottom: 0 }}>
@@ -146,16 +146,17 @@ export function AdminStudioAccessClient({
                   </span>
                 </td>
                 <td>
-                  <label className="visually-hidden" htmlFor={`reason-${t.id}`}>
-                    {isEs ? `Motivo para ${t.full_name}` : `Reason for ${t.full_name}`}
-                  </label>
-                  <input
-                    id={`reason-${t.id}`}
-                    style={{ minHeight: "44px", padding: "6px 10px", width: "100%" }}
-                    value={reasons[t.id] || ""}
-                    onChange={(e) => setReasons({ ...reasons, [t.id]: e.target.value })}
-                    placeholder={isEs ? "Motivo obligatorio..." : "Mandatory reason..."}
-                  />
+                  <div className="field" style={{ marginBottom: 0, minWidth: "200px" }}>
+                    <label className="visually-hidden" htmlFor={`reason-${t.id}`}>
+                      {isEs ? `Motivo para ${t.full_name}` : `Reason for ${t.full_name}`}
+                    </label>
+                    <input
+                      id={`reason-${t.id}`}
+                      value={reasons[t.id] || ""}
+                      onChange={(e) => setReasons({ ...reasons, [t.id]: e.target.value })}
+                      placeholder={isEs ? "Motivo obligatorio..." : "Mandatory reason..."}
+                    />
+                  </div>
                 </td>
                 <td>
                   {t.video_editor_enabled ? (

@@ -25,12 +25,20 @@ export default async function LearnHomePage() {
       course_id: string;
       title_es: string;
       title_en: string;
+      description_es: string;
+      description_en: string;
       progress_pct: string;
       final_grade_pct: string | null;
       status: string;
+      has_nous: boolean;
     }>(
       `SELECT e.id AS enrollment_id, c.id AS course_id, c.title_es, c.title_en,
-              e.progress_pct::text, e.final_grade_pct::text, e.status
+              c.description_es, c.description_en,
+              e.progress_pct::text, e.final_grade_pct::text, e.status,
+              EXISTS (
+                SELECT 1 FROM modules mod
+                WHERE mod.course_id = c.id AND mod.nous_enabled = true
+              ) AS has_nous
        FROM enrollments e
        JOIN courses c ON c.id = e.course_id
        WHERE e.student_id = $1 AND e.status <> 'dropped'
@@ -56,73 +64,108 @@ export default async function LearnHomePage() {
   return (
     <AppShell user={user} locale={locale} activePortal="learn">
       <div className="stack">
-        <section className="card row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
-          <div>
-            <h1>{m.learn.title}</h1>
-            <p style={{ color: "var(--text-secondary)", margin: 0 }}>
-              {isEs
-                ? "Recibe tus cursos, completa lecciones y evaluaciones, consulta tus notas y descarga tus certificados."
-                : "Take your courses, complete lessons and quizzes, check your grades, and download certificates."}
-            </p>
-          </div>
-          <div className="row">
-            <Link href="/catalog" className="btn">
-              {m.nav.catalog}
-            </Link>
-            <Link href="/learn/grades" className="btn">
-              {m.learn.grades}
-            </Link>
-            <Link href="/learn/certificates" className="btn btn-primary">
-              {isEs
-                ? `${m.learn.certificates} (${certsRes.rows.length})`
-                : `${m.learn.certificates} (${certsRes.rows.length})`}
-            </Link>
+        <section className="card stack">
+          <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+            <div className="stack" style={{ gap: "6px" }}>
+              <span className="badge badge-info" style={{ alignSelf: "flex-start" }}>
+                {isEs ? "Convocatoria 01-2027 · Estudio sereno" : "Cohort 01-2027 · Calm Study"}
+              </span>
+              <h1 style={{ marginBottom: 0 }}>{m.learn.title}</h1>
+              <p className="prose" style={{ color: "var(--text-secondary)", margin: 0 }}>
+                {isEs
+                  ? "Avanza a tu ritmo por cada etapa Nous, revisa tus simulacros con calma y consulta tus notas o certificados cuando lo necesites."
+                  : "Move steadily through each Nous stage, review your practice simulations calmly, and check your grades or certificates anytime."}
+              </p>
+            </div>
+            <div className="row">
+              <Link href="/catalog" className="btn">
+                {m.nav.catalog}
+              </Link>
+              <Link href="/playbook" className="btn">
+                {m.nav.playbook}
+              </Link>
+              <Link href="/learn/grades" className="btn">
+                {m.learn.grades}
+              </Link>
+              <Link href="/learn/certificates" className="btn btn-primary">
+                {`${m.learn.certificates} (${certsRes.rows.length})`}
+              </Link>
+            </div>
           </div>
         </section>
 
         <section className="stack">
-          <h2>{isEs ? "Mis cursos inscritos" : "My Enrolled Courses"}</h2>
+          <h2 style={{ marginBottom: 0 }}>
+            {isEs ? "Mis cursos inscritos" : "My Enrolled Courses"}
+          </h2>
           {enrollmentsRes.rows.length === 0 ? (
-            <div className="card stack">
-              <p>{isEs ? "No estás inscrito en ningún curso aún." : "You are not enrolled in any courses yet."}</p>
-              <div>
+            <div className="card-calm stack">
+              <p className="prose" style={{ margin: 0 }}>
+                {isEs
+                  ? "Aún no tienes cursos inscritos. Puedes explorar la oferta académica o iniciar tu matrícula."
+                  : "You are not enrolled in any courses yet. Browse the catalog or begin enrollment."}
+              </p>
+              <div className="row">
                 <Link href="/catalog" className="btn btn-primary">
                   {isEs ? "Explorar catálogo" : "Browse catalog"}
+                </Link>
+                <Link href="/checkout" className="btn">
+                  {m.nav.checkout}
                 </Link>
               </div>
             </div>
           ) : (
             <div className="grid-2">
-              {enrollmentsRes.rows.map((e) => (
-                <article key={e.enrollment_id} className="card stack">
-                  <div>
-                    <span className={`badge ${e.status === "completed" ? "badge-success" : ""}`}>
-                      {translateStatus(e.status, locale)}
-                    </span>
-                    <h3 style={{ marginTop: "8px" }}>{isEs ? e.title_es : e.title_en}</h3>
-                  </div>
-                  <div>
-                    <label htmlFor={`prog-${e.enrollment_id}`} className="hint">
-                      {isEs
-                        ? `Progreso: ${formatNumber(Number(e.progress_pct), locale)}%`
-                        : `Progress: ${formatNumber(Number(e.progress_pct), locale)}%`}
-                      {e.final_grade_pct !== null &&
-                        ` · ${isEs ? "Nota" : "Grade"}: ${formatNumber(Number(e.final_grade_pct), locale)}%`}
-                    </label>
-                    <progress
-                      id={`prog-${e.enrollment_id}`}
-                      value={Number(e.progress_pct)}
-                      max={100}
-                      style={{ width: "100%", height: "14px", marginTop: "6px" }}
-                    />
-                  </div>
-                  <div>
-                    <Link href={`/learn/courses/${e.course_id}`} className="btn btn-primary">
-                      {isEs ? "Continuar curso" : "Continue course"}
-                    </Link>
-                  </div>
-                </article>
-              ))}
+              {enrollmentsRes.rows.map((e) => {
+                const progressVal = Number(e.progress_pct);
+                return (
+                  <article key={e.enrollment_id} className="card stack">
+                    <div className="stack" style={{ gap: "8px" }}>
+                      <div className="row" style={{ gap: "8px" }}>
+                        <span className={`badge ${e.status === "completed" ? "badge-success" : ""}`}>
+                          {translateStatus(e.status, locale)}
+                        </span>
+                        {e.has_nous && (
+                          <span className="badge badge-info">
+                            {isEs ? "Enfoque Nous · 6 etapas" : "Nous Approach · 6 Stages"}
+                          </span>
+                        )}
+                      </div>
+                      <h3 style={{ margin: 0 }}>{isEs ? e.title_es : e.title_en}</h3>
+                      <p style={{ margin: 0, color: "var(--text-secondary)" }}>
+                        {isEs ? e.description_es : e.description_en}
+                      </p>
+                    </div>
+
+                    <div className="stack" style={{ gap: "6px" }}>
+                      <label htmlFor={`prog-${e.enrollment_id}`} className="hint">
+                        {isEs
+                          ? `Progreso: ${formatNumber(progressVal, locale)}%`
+                          : `Progress: ${formatNumber(progressVal, locale)}%`}
+                        {e.final_grade_pct !== null &&
+                          ` · ${isEs ? "Nota" : "Grade"}: ${formatNumber(Number(e.final_grade_pct), locale)}%`}
+                      </label>
+                      <div
+                        className="nous-axis-bar"
+                        role="progressbar"
+                        id={`prog-${e.enrollment_id}`}
+                        aria-valuenow={progressVal}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-label={isEs ? e.title_es : e.title_en}
+                      >
+                        <div className="nous-axis-fill" style={{ width: `${progressVal}%` }} />
+                      </div>
+                    </div>
+
+                    <div className="row">
+                      <Link href={`/learn/courses/${e.course_id}`} className="btn btn-primary">
+                        {isEs ? "Continuar estudio" : "Continue course"}
+                      </Link>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           )}
         </section>

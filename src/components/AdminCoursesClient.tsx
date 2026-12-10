@@ -349,7 +349,14 @@ export function AdminCoursesClient({
   return (
     <div className="stack">
       <section className="card stack">
-        <h1>{isEs ? "Habilitación y Gestión de Cursos" : "Course Governance"}</h1>
+        <div className="stack" style={{ gap: "6px" }}>
+          <h1 style={{ margin: 0 }}>{isEs ? "Habilitación y Gestión de Cursos" : "Course Governance"}</h1>
+          <p className="prose" style={{ color: "var(--text-secondary)", margin: 0 }}>
+            {isEs
+              ? "Crea cursos, asigna docentes, revisa subtítulos WCAG 1.2.2 y administra inscripciones."
+              : "Create courses, assign instructors, review WCAG 1.2.2 captions, and manage enrollments."}
+          </p>
+        </div>
         <div aria-live="polite">
           {error && <div className="alert alert-error" role="alert">{error}</div>}
           {statusMsg && <div className="alert alert-success">{statusMsg}</div>}
@@ -410,7 +417,7 @@ export function AdminCoursesClient({
             <textarea id="c-den" required value={descriptionEn} onChange={(e) => setDescriptionEn(e.target.value)} />
           </div>
           <div className="row" style={{ gridColumn: "1 / -1", justifyContent: "space-between" }}>
-            <label className="row" style={{ minHeight: "44px", cursor: "pointer" }}>
+            <label className="choice-row">
               <input
                 id="c-pub"
                 type="checkbox"
@@ -534,7 +541,18 @@ export function AdminCoursesClient({
                           </label>
                           <select
                             id={`assign-${c.id}`}
-                            style={{ minHeight: "44px", maxWidth: "220px" }}
+                            style={{
+                              minHeight: "44px",
+                              maxWidth: "100%",
+                              flex: "1 1 160px",
+                              minWidth: 0,
+                              fontSize: "1rem",
+                              padding: "8px 10px",
+                              borderRadius: "8px",
+                              border: "1.5px solid var(--border-strong)",
+                              background: "var(--bg-surface)",
+                              color: "var(--text-primary)",
+                            }}
                             value={selectedAssign}
                             onChange={(e) =>
                               setAssignSelections((prev) => ({
@@ -684,7 +702,7 @@ export function AdminCoursesClient({
             {isEs ? "Advertencia de accesibilidad (WCAG 1.2.2)" : "Accessibility Warning (WCAG 1.2.2)"}
           </h2>
           {publishWarnCourse && (
-            <div className="alert">
+            <div className="alert alert-guide">
               {isEs
                 ? `Este curso tiene ${publishWarnCourse.missing_vtt_count} lección(es) de video sin subtítulos .vtt. Se recomienda subir subtítulos en /teach antes de publicar, o puedes confirmar la publicación ahora.`
                 : `This course has ${publishWarnCourse.missing_vtt_count} video lesson(s) without .vtt captions. Uploading captions in /teach is recommended before publishing, or you can confirm publishing anyway.`}
@@ -760,7 +778,18 @@ export function AdminCoursesClient({
               </label>
               <select
                 id="enroll-student-sel"
-                style={{ flex: 1, minHeight: "44px" }}
+                style={{
+                  flex: "1 1 200px",
+                  minWidth: 0,
+                  maxWidth: "100%",
+                  minHeight: "44px",
+                  fontSize: "1rem",
+                  padding: "8px 10px",
+                  borderRadius: "8px",
+                  border: "1.5px solid var(--border-strong)",
+                  background: "var(--bg-surface)",
+                  color: "var(--text-primary)",
+                }}
                 value={selectedStudentId}
                 onChange={(e) => setSelectedStudentId(e.target.value)}
               >

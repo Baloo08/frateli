@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState } from "react";
 import {
   formatDateTime,
@@ -65,12 +66,12 @@ export function AdminAuditClient({
   return (
     <div className="stack">
       <section className="card stack">
-        <div className="row" style={{ justifyContent: "space-between" }}>
-          <div>
+        <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
+          <div style={{ minWidth: 0 }}>
             <h1 style={{ margin: 0 }}>
               {isEs ? "Bitácora de Auditoría Inmutable" : "Immutable Audit Log"}
             </h1>
-            <p className="hint" style={{ margin: "4px 0 0" }}>
+            <p className="prose" style={{ margin: "6px 0 0", color: "var(--text-secondary)" }}>
               {isEs
                 ? "Eventos protegidos contra edición o borrado en PostgreSQL."
                 : "Events protected against modification or deletion in PostgreSQL."}
@@ -124,10 +125,13 @@ export function AdminAuditClient({
             <label htmlFor="audit-to">{isEs ? "Hasta" : "To"}</label>
             <input id="audit-to" name="to" type="date" defaultValue={filters.to} />
           </div>
-          <div style={{ display: "flex", alignItems: "flex-end", paddingBottom: "14px", gap: "8px" }}>
+          <div style={{ display: "flex", alignItems: "flex-end", paddingBottom: "14px", gap: "8px", flexWrap: "wrap" }}>
             <button type="submit" className="btn btn-primary">
               {isEs ? "Filtrar" : "Filter"}
             </button>
+            <Link href="/admin/audit" className="btn">
+              {isEs ? "Limpiar" : "Clear"}
+            </Link>
           </div>
         </form>
       </section>
@@ -203,22 +207,49 @@ export function AdminAuditClient({
               </p>
               <div className="grid-2">
                 <div>
-                  <h3>{isEs ? "Estado anterior" : "Before state"}</h3>
-                  <pre style={{ overflow: "auto", fontSize: "0.8rem" }}>
+                  <h3 style={{ marginTop: 0 }}>{isEs ? "Estado anterior" : "Before state"}</h3>
+                  <pre
+                    style={{
+                      overflow: "auto",
+                      fontSize: "0.875rem",
+                      background: "var(--bg-muted)",
+                      padding: "12px",
+                      borderRadius: "8px",
+                      border: "1px solid var(--border-subtle)",
+                    }}
+                  >
                     {JSON.stringify(selectedRow.before_state ?? null, null, 2)}
                   </pre>
                 </div>
                 <div>
-                  <h3>{isEs ? "Estado posterior" : "After state"}</h3>
-                  <pre style={{ overflow: "auto", fontSize: "0.8rem" }}>
+                  <h3 style={{ marginTop: 0 }}>{isEs ? "Estado posterior" : "After state"}</h3>
+                  <pre
+                    style={{
+                      overflow: "auto",
+                      fontSize: "0.875rem",
+                      background: "var(--bg-muted)",
+                      padding: "12px",
+                      borderRadius: "8px",
+                      border: "1px solid var(--border-subtle)",
+                    }}
+                  >
                     {JSON.stringify(selectedRow.after_state ?? null, null, 2)}
                   </pre>
                 </div>
               </div>
               {selectedRow.metadata !== null && selectedRow.metadata !== undefined && (
                 <div>
-                  <h3>Metadata</h3>
-                  <pre style={{ overflow: "auto", fontSize: "0.8rem" }}>
+                  <h3 style={{ marginTop: 0 }}>Metadata</h3>
+                  <pre
+                    style={{
+                      overflow: "auto",
+                      fontSize: "0.875rem",
+                      background: "var(--bg-muted)",
+                      padding: "12px",
+                      borderRadius: "8px",
+                      border: "1px solid var(--border-subtle)",
+                    }}
+                  >
                     {JSON.stringify(selectedRow.metadata, null, 2)}
                   </pre>
                 </div>

@@ -17,6 +17,7 @@ export default async function StudentCertificatesPage() {
   const user = await requireUser();
   const locale = await getLocale(user.preferredLocale);
   const isEs = locale === "es";
+  const m = getMessages(locale);
 
   const certsRes = await query<{
     id: string;
@@ -39,38 +40,60 @@ export default async function StudentCertificatesPage() {
       <div className="stack">
         <div className="row">
           <Link href="/learn" className="btn">
-            ← {isEs ? "Mi Aprendizaje" : "My Learning"}
+            ← {m.learn.myLearning}
           </Link>
           <Link href="/learn/grades" className="btn">
-            {isEs ? "Mis Notas" : "My Grades"}
+            {m.learn.grades}
           </Link>
         </div>
-        <section className="card">
-          <h1>{isEs ? "Mis Certificados y Notas Finales" : "My Certificates & Final Grades"}</h1>
+
+        <section className="card stack">
+          <h1 style={{ marginBottom: 0 }}>
+            {isEs ? "Mis Certificados y Notas Finales" : "My Certificates & Final Grades"}
+          </h1>
+          <p className="prose" style={{ color: "var(--text-secondary)", margin: 0 }}>
+            {isEs
+              ? "Certificados internos de finalización emitidos por Frateli Campus Virtual (no sustituyen títulos oficiales del MEP)."
+              : "Internal completion certificates issued by Frateli Virtual Campus (not a substitute for official MEP diplomas)."}
+          </p>
         </section>
 
         {certsRes.rows.length === 0 ? (
-          <div className="card">
-            <p>
+          <div className="card-calm stack">
+            <p className="prose" style={{ margin: 0 }}>
               {isEs
                 ? "Completa el 100 % de las lecciones y aprueba las evaluaciones de un curso para emitir tu certificado PDF automáticamente."
                 : "Complete 100% of lessons and pass course assessments to automatically issue your PDF certificate."}
             </p>
+            <div>
+              <Link href="/learn" className="btn btn-primary">
+                {isEs ? "Volver a mis cursos" : "Back to my courses"}
+              </Link>
+            </div>
           </div>
         ) : (
           <div className="grid-2">
             {certsRes.rows.map((cert) => (
               <article key={cert.id} className="card stack">
-                <div>
-                  <span className="badge badge-success">
+                <div className="stack" style={{ gap: "8px" }}>
+                  <div className="row" style={{ gap: "8px" }}>
+                    <span className="badge badge-success">
+                      {isEs
+                        ? `Nota final: ${formatNumber(cert.metadata_snapshot.final_grade_pct, locale)}%`
+                        : `Final grade: ${formatNumber(cert.metadata_snapshot.final_grade_pct, locale)}%`}
+                    </span>
+                    {cert.revoked_at && (
+                      <span className="badge badge-warning">
+                        {isEs ? "Revocado" : "Revoked"}
+                      </span>
+                    )}
+                  </div>
+                  <h2 style={{ margin: 0 }}>
                     {isEs
-                      ? `Nota final: ${formatNumber(cert.metadata_snapshot.final_grade_pct, locale)}%`
-                      : `Final grade: ${formatNumber(cert.metadata_snapshot.final_grade_pct, locale)}%`}
-                  </span>
-                  <h2 style={{ marginTop: "8px" }}>
-                    {isEs ? cert.metadata_snapshot.course_title_es : cert.metadata_snapshot.course_title_en}
+                      ? cert.metadata_snapshot.course_title_es
+                      : cert.metadata_snapshot.course_title_en}
                   </h2>
-                  <p className="hint">
+                  <p className="hint" style={{ margin: 0 }}>
                     {isEs ? "Código:" : "Code:"} <code>{cert.verification_code}</code> ·{" "}
                     {formatDateTime(cert.issued_at, locale, user.timeZone ?? "UTC")}
                   </p>

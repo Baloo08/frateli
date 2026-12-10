@@ -232,9 +232,9 @@ export function TeacherAssessmentsClient({
 
   return (
     <div className="stack">
-      <section className="card">
-        <h1>{isEs ? "Evaluaciones y Calificaciones" : "Assessments & Grading"}</h1>
-        <p className="hint">{isEs ? course.title_es : course.title_en}</p>
+      <section className="card stack">
+        <h1 style={{ margin: 0 }}>{isEs ? "Evaluaciones y Calificaciones" : "Assessments & Grading"}</h1>
+        <p className="hint" style={{ margin: 0 }}>{isEs ? course.title_es : course.title_en}</p>
         <div aria-live="polite">
           {errorMsg && <div className="alert alert-error" role="alert">{errorMsg}</div>}
           {statusMsg && <div className="alert alert-success">{statusMsg}</div>}
@@ -327,11 +327,11 @@ export function TeacherAssessmentsClient({
             )}
 
             {questionType === "multi_choice" && (
-              <fieldset style={{ border: "1px solid var(--border-subtle)", borderRadius: "8px", padding: "10px", marginBottom: "14px" }}>
-                <legend>{isEs ? "Opciones correctas" : "Correct options"}</legend>
+              <fieldset style={{ border: "1px solid var(--border-subtle)", borderRadius: "var(--radius)", padding: "12px", marginBottom: "14px", minWidth: 0, maxWidth: "100%" }}>
+                <legend style={{ fontWeight: 700, fontSize: "0.9375rem" }}>{isEs ? "Opciones correctas" : "Correct options"}</legend>
                 <div className="row">
                   {[0, 1, 2].map((idx) => (
-                    <label key={idx} className="row" style={{ cursor: "pointer", minHeight: "44px" }}>
+                    <label key={idx} className="choice-row">
                       <input
                         type="checkbox"
                         checked={multiCorrectIndices.includes(idx)}
@@ -382,9 +382,17 @@ export function TeacherAssessmentsClient({
             </ul>
           )}
 
-          <h3>{isEs ? "Extensiones WCAG 2.2.1 (Tiempo)" : "WCAG 2.2.1 Time Accommodations"}</h3>
+          <h3 style={{ margin: 0 }}>{isEs ? "Extensiones WCAG 2.2.1 (Tiempo)" : "WCAG 2.2.1 Time Accommodations"}</h3>
           {enrollments.map((enr) => (
-            <div key={enr.id} className="row" style={{ justifyContent: "space-between" }}>
+            <div
+              key={enr.id}
+              className="row"
+              style={{
+                justifyContent: "space-between",
+                padding: "8px 0",
+                borderBottom: "1px solid var(--border-subtle)",
+              }}
+            >
               <span>{enr.student_name}</span>
               <div className="row">
                 <button
@@ -464,7 +472,7 @@ export function TeacherAssessmentsClient({
               {gradingSub.answers_json && Object.keys(gradingSub.answers_json).length > 0 && (
                 <div className="alert">
                   <strong>{isEs ? "Respuestas enviadas:" : "Submitted answers:"}</strong>
-                  <pre style={{ margin: "6px 0 0", overflow: "auto", fontSize: "0.85rem" }}>
+                  <pre style={{ margin: "6px 0 0", overflow: "auto", fontSize: "0.875rem" }}>
                     {JSON.stringify(gradingSub.answers_json, null, 2)}
                   </pre>
                 </div>
@@ -488,7 +496,7 @@ export function TeacherAssessmentsClient({
               }}
             />
           </div>
-          <label className="row" style={{ minHeight: "44px", cursor: "pointer" }}>
+          <label className="choice-row">
             <input
               type="checkbox"
               checked={gradePassed}

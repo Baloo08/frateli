@@ -4,6 +4,12 @@ import { requireApiAuth } from "@/lib/auth";
 import * as db from "@/lib/db";
 import { logAudit } from "@/lib/audit";
 import { recalculateEnrollmentAndMaybeIssueCertificate } from "@/lib/progress";
+import {
+  computeAxisBreakdown,
+  distractorAutopsyMapSchema,
+  type AxisBreakdownItem,
+  type PracticeItemFeedback,
+} from "@/lib/nous";
 
 const uuidSchema = z.string().uuid();
 
@@ -149,10 +155,8 @@ export async function POST(
         finalPct: number | null;
         passed: boolean | null;
         hasShortAnswer: boolean;
-        itemFeedback: Record<
-          string,
-          { correct: boolean; explanationEs: string | null; explanationEn: string | null }
-        >;
+        axisBreakdown: AxisBreakdownItem[];
+        itemFeedback: Record<string, PracticeItemFeedback>;
       };
 
   const executeTx = async (
@@ -192,8 +196,12 @@ export async function POST(
       explanation_es: string | null;
       explanation_en: string | null;
       points: string;
+      thematic_axis_es?: string | null;
+      thematic_axis_en?: string | null;
+      distractor_autopsy_json?: unknown;
     }>(
-      `SELECT id, question_type, options_json, correct_answer_json, explanation_es, explanation_en, points::text
+      `SELECT id, question_type, options_json, correct_answer_json, explanation_es, explanation_en, points::text,
+              thematic_axis_es, thematic_axis_en, distractor_autopsy_json
        FROM assessment_questions WHERE assessment_id = $1 ORDER BY sort_order ASC`,
       [assessmentId]
     );
@@ -201,10 +209,8 @@ export async function POST(
     let totalPoints = 0;
     let earnedAuto = 0;
     let hasShortAnswer = false;
-    const itemFeedback: Record<
-      string,
-      { correct: boolean; explanationEs: string | null; explanationEn: string | null }
-    > = {};
+    const axisItems: Array<{ axisEs: string | null; axisEn: string | null; correct: boolean }> = [];
+    const itemFeedback: Record<string, PracticeItemFeedback> = {};
 
     for (const q of qRes.rows) {
       const pts = Number(q.points);
@@ -225,12 +231,42 @@ export async function POST(
       if (isCorrect) {
         earnedAuto += pts;
       }
+
+      axisItems.push({
+        axisEs: q.thematic_axis_es ?? null,
+        axisEn: q.thematic_axis_en ?? null,
+        correct: isCorrect,
+      });
+
+      let selectedIndex: number | null = null;
+      if (given !== undefined && given !== null && q.question_type !== "multi_choice") {
+        const norm = normalizeChoiceValue(given, q.options_json);
+        if (/^\d+$/.test(norm)) {
+          selectedIndex = Number(norm);
+        }
+      }
+
+      const parsedAutopsy =
+        q.distractor_autopsy_json !== undefined && q.distractor_autopsy_json !== null
+          ? distractorAutopsyMapSchema.safeParse(q.distractor_autopsy_json)
+          : null;
+      const distractorAutopsy = parsedAutopsy?.success ? parsedAutopsy.data : undefined;
+      const chosenTrap =
+        !isCorrect && distractorAutopsy && selectedIndex !== null
+          ? (distractorAutopsy[String(selectedIndex)] ?? null)
+          : null;
+
       itemFeedback[q.id] = {
         correct: isCorrect,
+        selectedIndex,
         explanationEs: q.explanation_es,
         explanationEn: q.explanation_en,
+        chosenTrap,
+        ...(distractorAutopsy ? { distractorAutopsy } : {}),
       };
     }
+
+    const axisBreakdown = computeAxisBreakdown(axisItems);
 
     if (qRes.rows.length === 0 || totalPoints <= 0) {
       return { ok: false, errorStatus: 400, errorMessage: "Assessment has no gradable questions" };
@@ -281,6 +317,7 @@ export async function POST(
       finalPct,
       passed,
       hasShortAnswer,
+      axisBreakdown,
       itemFeedback,
     };
   });
@@ -289,8 +326,16 @@ export async function POST(
     return NextResponse.json({ error: txOutcome.errorMessage }, { status: txOutcome.errorStatus });
   }
 
-  const { submissionId, attemptNo, earnedAuto, finalPct, passed, hasShortAnswer, itemFeedback } =
-    txOutcome;
+  const {
+    submissionId,
+    attemptNo,
+    earnedAuto,
+    finalPct,
+    passed,
+    hasShortAnswer,
+    axisBreakdown,
+    itemFeedback,
+  } = txOutcome;
 
   const summary = await recalculateEnrollmentAndMaybeIssueCertificate(enrollment.id);
 
@@ -312,6 +357,7 @@ export async function POST(
     finalScorePct: finalPct,
     passed,
     pendingManualReview: hasShortAnswer,
+    axisBreakdown,
     itemFeedback: assessment.assessment_type === "practice" ? itemFeedback : undefined,
     certificate: summary?.certificate ?? null,
   });

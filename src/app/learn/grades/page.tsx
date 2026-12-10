@@ -82,12 +82,12 @@ export default async function StudentGradesPage() {
           </Link>
         </div>
 
-        <section className="card">
-          <h1>{m.learn.grades}</h1>
-          <p style={{ color: "var(--text-secondary)", margin: 0 }}>
+        <section className="card stack">
+          <h1 style={{ marginBottom: 0 }}>{m.learn.grades}</h1>
+          <p className="prose" style={{ color: "var(--text-secondary)", margin: 0 }}>
             {isEs
-              ? "Resumen de progreso por curso, historial de evaluaciones y retroalimentación docente."
-              : "Summary of course progress, assessment history, and instructor feedback."}
+              ? "Resumen de progreso por curso, umbral de aprobación (70/100 en Convocatoria MEP) y retroalimentación docente."
+              : "Summary of course progress, passing threshold (70/100 for MEP cohort prep), and instructor feedback."}
           </p>
         </section>
 
@@ -202,8 +202,8 @@ export default async function StudentGradesPage() {
                               ? "(Aprobado)"
                               : "(Passed)"
                             : isEs
-                            ? "(No aprobado)"
-                            : "(Not passed)"}
+                            ? "(En repaso)"
+                            : "(In review)"}
                         </span>
                       ) : (
                         <span className="badge badge-warning">

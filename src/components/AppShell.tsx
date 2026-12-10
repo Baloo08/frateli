@@ -3,11 +3,21 @@ import { hasStudioAccess, type SessionUser } from "@/lib/auth";
 import { getMessages, translateRole, type Locale } from "@/i18n";
 import { LocaleSwitcher } from "./LocaleSwitcher";
 import { LogoutButton } from "./LogoutButton";
+import { InstitutionalDisclaimer } from "./LegalDisclaimers";
 
 interface AppShellProps {
   user: SessionUser | null;
   locale: Locale;
-  activePortal?: "catalog" | "admin" | "teach" | "learn" | "studio" | "preferences";
+  activePortal?:
+    | "catalog"
+    | "admin"
+    | "teach"
+    | "learn"
+    | "studio"
+    | "preferences"
+    | "playbook"
+    | "checkout"
+    | "privacidad";
   theme?: "academic" | "studio";
   children: React.ReactNode;
 }
@@ -23,7 +33,10 @@ export function AppShell({
   const canStudio = user ? hasStudioAccess(user) : false;
 
   return (
-    <div data-theme={theme === "studio" ? "studio" : "academic"} style={{ minHeight: "100vh", background: "var(--bg-page)", color: "var(--text-primary)" }}>
+    <div
+      data-theme={theme === "studio" ? "studio" : "academic"}
+      className="app-shell-wrap"
+    >
       <a href="#main-content" className="skip-link visually-hidden">
         {m.skipToMain}
       </a>
@@ -44,6 +57,16 @@ export function AppShell({
                   aria-current={activePortal === "catalog" ? "page" : undefined}
                 >
                   {m.nav.catalog}
+                </Link>
+              </li>
+
+              <li>
+                <Link
+                  href="/playbook"
+                  className="nav-link"
+                  aria-current={activePortal === "playbook" ? "page" : undefined}
+                >
+                  {m.nav.playbook}
                 </Link>
               </li>
 
@@ -130,6 +153,41 @@ export function AppShell({
       <main id="main-content" tabIndex={-1} className="main-container">
         {children}
       </main>
+
+      <footer className="app-footer">
+        <div className="app-footer-inner">
+          <nav aria-label={m.footer.navigationLabel}>
+            <ul className="footer-links">
+              <li>
+                <Link href="/catalog" className="footer-nav-link">
+                  {m.footer.catalogLink}
+                </Link>
+              </li>
+              <li>
+                <Link href="/playbook" className="footer-nav-link">
+                  {m.footer.playbookLink}
+                </Link>
+              </li>
+              <li>
+                <Link href="/checkout" className="footer-nav-link">
+                  {m.footer.checkoutLink}
+                </Link>
+              </li>
+              <li>
+                <Link href="/privacidad" className="footer-nav-link">
+                  {m.footer.privacyLink}
+                </Link>
+              </li>
+            </ul>
+          </nav>
+
+          <InstitutionalDisclaimer locale={locale} compact />
+
+          <p className="muted" style={{ margin: 0, fontSize: "0.875rem" }}>
+            {m.footer.copyright}
+          </p>
+        </div>
+      </footer>
     </div>
   );
 }

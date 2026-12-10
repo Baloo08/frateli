@@ -576,14 +576,14 @@ export function VideoStudioClient({
 
   return (
     <div className="stack">
-      <section className="card">
-        <h1>{isEs ? "Frateli Video Studio — Grabación y Edición" : "Frateli Video Studio — Record & Edit"}</h1>
-        <p style={{ color: "var(--text-secondary)", marginBottom: 0 }}>
+      <section className="card stack">
+        <h1 style={{ margin: 0 }}>{isEs ? "Frateli Video Studio — Grabación y Edición" : "Frateli Video Studio — Record & Edit"}</h1>
+        <p className="prose" style={{ color: "var(--text-secondary)", margin: 0 }}>
           {isEs
             ? "Graba cámara o pantalla con respaldo local OPFS, recorta tiempos con teclado, edita subtítulos WebVTT y publica directo al curso."
             : "Record camera or screen with OPFS crash recovery, trim via keyboard, edit WebVTT captions, and publish directly to your course."}
         </p>
-        <div aria-live="polite" style={{ marginTop: "10px" }}>
+        <div aria-live="polite">
           {errorMsg && <div className="alert alert-error" role="alert">{errorMsg}</div>}
           {statusMsg && (
             <div className="alert alert-success stack">
@@ -733,18 +733,19 @@ export function VideoStudioClient({
 
         {/* Teleprompter + AI Script */}
         <div className="card stack">
-          <h2>{isEs ? "2. Teleprompter y Guion con Gemini IA" : "2. Teleprompter & Gemini AI Script"}</h2>
+          <h2 style={{ margin: 0 }}>{isEs ? "2. Teleprompter y Guion con Gemini IA" : "2. Teleprompter & Gemini AI Script"}</h2>
           <div className="row">
-            <label htmlFor="ai-script-topic" className="visually-hidden">
-              {isEs ? "Tema del guion" : "Script topic"}
-            </label>
-            <input
-              id="ai-script-topic"
-              placeholder={isEs ? "Tema para generar guion..." : "Topic for AI script..."}
-              value={aiTopic}
-              onChange={(e) => setAiTopic(e.target.value)}
-              style={{ flex: 1, minHeight: "44px", padding: "8px 12px" }}
-            />
+            <div className="field" style={{ flex: "1 1 200px", minWidth: 0, marginBottom: 0 }}>
+              <label htmlFor="ai-script-topic" className="visually-hidden">
+                {isEs ? "Tema del guion" : "Script topic"}
+              </label>
+              <input
+                id="ai-script-topic"
+                placeholder={isEs ? "Tema para generar guion..." : "Topic for AI script..."}
+                value={aiTopic}
+                onChange={(e) => setAiTopic(e.target.value)}
+              />
+            </div>
             <button type="button" className="btn btn-primary" onClick={generateScript} disabled={busy || !aiConfigured}>
               {isEs ? "Generar guion IA" : "Generate AI script"}
             </button>
@@ -829,10 +830,10 @@ export function VideoStudioClient({
             id="vtt-editor"
             value={vttText}
             onChange={(e) => setVttText(e.target.value)}
-            style={{ fontFamily: "monospace", minHeight: "120px" }}
+            style={{ fontFamily: "monospace", fontSize: "1rem", minHeight: "120px" }}
           />
           {highCpsCues > 0 && (
-            <div className="alert" role="status">
+            <div className="alert alert-guide" role="status">
               {isEs
                 ? `Advertencia de legibilidad: ${highCpsCues} bloque(s) superan 20 caracteres/segundo.`
                 : `Caption readability warning: ${highCpsCues} cue(s) exceed 20 characters/second.`}

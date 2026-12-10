@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import type { Locale } from "@/i18n";
+import { getMessages, type Locale } from "@/i18n/format";
+import { Consent8968Field } from "./LegalDisclaimers";
 
 export interface LoginFormProps {
   locale: Locale;
@@ -56,12 +57,14 @@ export function LoginForm({
   auth0Email = null,
 }: LoginFormProps) {
   const router = useRouter();
+  const m = getMessages(locale);
   const isEs = locale === "es";
   const [mode, setMode] = useState<"login" | "register">("login");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [consent8968, setConsent8968] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -76,13 +79,45 @@ export function LoginForm({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+
+    const trimmedEmail = email.trim();
+    if (mode === "register") {
+      if (fullName.trim().length < 2) {
+        setError(m.checkout.invalidName);
+        return;
+      }
+      if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+        setError(m.checkout.invalidEmail);
+        return;
+      }
+      if (password.length < 8) {
+        setError(m.checkout.invalidPassword);
+        return;
+      }
+      if (!consent8968) {
+        setError(m.legal.consentRequiredError);
+        return;
+      }
+    } else {
+      if (!trimmedEmail || !password) {
+        setError(m.auth.invalidCredentials);
+        return;
+      }
+    }
+
     setBusy(true);
     try {
       const endpoint = mode === "login" ? "/api/auth/login" : "/api/auth/register";
       const payload =
         mode === "login"
-          ? { email, password, returnTo: returnTo || undefined }
-          : { fullName, email, password, preferredLocale: locale };
+          ? { email: trimmedEmail, password, returnTo: returnTo || undefined }
+          : {
+              fullName: fullName.trim(),
+              email: trimmedEmail,
+              password,
+              preferredLocale: locale,
+              consent8968: true,
+            };
 
       const res = await fetch(endpoint, {
         method: "POST",
@@ -144,7 +179,7 @@ export function LoginForm({
 
       <div aria-live="polite">
         {(displayedAuthError || error) && (
-          <div className="alert alert-error stack" role="alert">
+          <div id="login-form-error" className="alert alert-error stack" role="alert">
             <span>{error || displayedAuthError}</span>
             {auth0Enabled && auth0Email && (
               <div>
@@ -179,7 +214,7 @@ export function LoginForm({
         </div>
       )}
 
-      <form onSubmit={handleSubmit} aria-label={mode === "login" ? "Login" : "Register"}>
+      <form noValidate onSubmit={handleSubmit} aria-label={mode === "login" ? "Login" : "Register"}>
         {mode === "register" && (
           <div className="field">
             <label htmlFor="fullName">{isEs ? "Nombre completo" : "Full name"}</label>
@@ -247,6 +282,16 @@ export function LoginForm({
             </span>
           )}
         </div>
+
+        {mode === "register" && (
+          <Consent8968Field
+            locale={locale}
+            checked={consent8968}
+            onChange={setConsent8968}
+            disabled={busy}
+            errorId="login-form-error"
+          />
+        )}
 
         <button type="submit" className="btn btn-primary" disabled={busy} style={{ width: "100%" }}>
           {busy

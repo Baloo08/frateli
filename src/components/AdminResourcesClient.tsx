@@ -263,8 +263,13 @@ export function AdminResourcesClient({
 
   return (
     <div className="stack">
-      <section className="card">
-        <h1>{isEs ? "Recursos, IA BYOK (Gemini), Google Workspace y SMTP" : "Resources, BYOK AI (Gemini), Google Workspace & SMTP"}</h1>
+      <section className="card stack">
+        <h1 style={{ margin: 0 }}>{isEs ? "Recursos, IA BYOK (Gemini), Google Workspace y SMTP" : "Resources, BYOK AI (Gemini), Google Workspace & SMTP"}</h1>
+        <p className="prose" style={{ color: "var(--text-secondary)", margin: 0 }}>
+          {isEs
+            ? "Configura proveedores de IA, vincula Google Drive y supervisa el envío de correos y procesamiento de video."
+            : "Configure AI providers, connect Google Drive, and monitor email delivery and video processing."}
+        </p>
         {googleStatusParam === "connected" && (
           <div className="alert alert-success">
             {isEs ? "Cuenta de Google conectada correctamente." : "Google account connected successfully."}
@@ -312,7 +317,7 @@ export function AdminResourcesClient({
                 }
                 value={geminiKey}
                 onChange={(e) => setGeminiKey(e.target.value)}
-                style={{ flex: 1 }}
+                style={{ flex: "1 1 180px", minWidth: 0 }}
               />
               <button type="button" className="btn" aria-pressed={showKey} onClick={() => setShowKey((s) => !s)}>
                 {showKey ? (isEs ? "Ocultar" : "Hide") : isEs ? "Ver" : "Show"}
@@ -410,15 +415,15 @@ export function AdminResourcesClient({
           )}
           {driveMsg && <div className="alert">{driveMsg}</div>}
           {driveFiles.length > 0 && (
-            <ul style={{ paddingLeft: "18px" }}>
+            <ul style={{ paddingLeft: "18px", margin: 0 }} className="stack">
               {driveFiles.map((f) => (
-                <li key={f.id} style={{ marginBottom: "8px" }}>
-                  <span>{f.name}</span>{" "}
+                <li key={f.id} className="row" style={{ justifyContent: "space-between" }}>
+                  <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{f.name}</span>
                   {f.mimeType === "application/vnd.google-apps.folder" && (
                     <button
                       type="button"
                       className="btn"
-                      style={{ minHeight: "44px", padding: "6px 12px", marginLeft: "8px" }}
+                      style={{ minHeight: "44px", padding: "6px 12px" }}
                       onClick={() => selectRootFolder(f.id, f.name)}
                     >
                       {isEs ? "Usar como carpeta raíz" : "Set as root folder"}
@@ -454,18 +459,19 @@ export function AdminResourcesClient({
               : "Set SMTP_USER and SMTP_APP_PASSWORD in EasyPanel."}
           </p>
           <form onSubmit={sendSmtpTest} className="row">
-            <label htmlFor="smtp-test" className="visually-hidden">
-              {isEs ? "Correo destino" : "Recipient email"}
-            </label>
-            <input
-              id="smtp-test"
-              type="email"
-              required
-              placeholder={isEs ? "tu-correo@ejemplo.com" : "you@example.com"}
-              value={testEmail}
-              onChange={(e) => setTestEmail(e.target.value)}
-              style={{ flex: 1, minHeight: "44px", padding: "8px 12px" }}
-            />
+            <div className="field" style={{ flex: "1 1 200px", minWidth: 0, marginBottom: 0 }}>
+              <label htmlFor="smtp-test" className="visually-hidden">
+                {isEs ? "Correo destino" : "Recipient email"}
+              </label>
+              <input
+                id="smtp-test"
+                type="email"
+                required
+                placeholder={isEs ? "tu-correo@ejemplo.com" : "you@example.com"}
+                value={testEmail}
+                onChange={(e) => setTestEmail(e.target.value)}
+              />
+            </div>
             <button type="submit" className="btn btn-primary" disabled={busy || !smtpConfigured}>
               {isEs ? "Enviar prueba" : "Send test"}
             </button>

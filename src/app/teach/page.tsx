@@ -48,11 +48,14 @@ export default async function TeachHomePage() {
     <AppShell user={user} locale={locale} activePortal="teach">
       <div className="stack">
         <section className="card stack">
-          <h1>{isEs ? "Perfil de Docente" : "Teacher Portal"}</h1>
-          <p style={{ color: "var(--text-secondary)" }}>
+          <span className="muted" style={{ fontSize: "0.875rem", fontWeight: 600 }}>
+            {isEs ? "Portal docente · Enfoque Nous" : "Instructor Portal · Nous Approach"}
+          </span>
+          <h1 style={{ margin: 0 }}>{isEs ? "Perfil de Docente" : "Teacher Portal"}</h1>
+          <p className="prose" style={{ color: "var(--text-secondary)", margin: 0 }}>
             {isEs
-              ? "Administra el contenido de tus cursos, genera materiales con Gemini IA o Google Workspace, crea evaluaciones y acompaña a tus estudiantes."
-              : "Manage course content, generate materials with Gemini AI or Google Workspace, build assessments, and interact with students."}
+              ? "Administra el contenido de tus cursos, genera materiales de apoyo con Gemini IA o Google Workspace, diseña evaluaciones y acompaña el aprendizaje de tus estudiantes."
+              : "Manage course content, generate study support with Gemini AI or Google Workspace, build assessments, and guide your students."}
           </p>
         </section>
 
@@ -63,10 +66,10 @@ export default async function TeachHomePage() {
         />
 
         <section className="stack">
-          <h2>{isEs ? "Cursos asignados" : "Assigned Courses"}</h2>
+          <h2 style={{ margin: 0 }}>{isEs ? "Cursos asignados" : "Assigned Courses"}</h2>
           {coursesRes.rows.length === 0 ? (
-            <div className="card">
-              <p>
+            <div className="card-calm stack">
+              <p style={{ margin: 0 }}>
                 {isEs
                   ? "Aún no tienes cursos asignados. Solicita al superadministrador asignarte un curso desde /admin/courses."
                   : "No courses assigned yet. Ask the superadmin to assign a course in /admin/courses."}
@@ -75,10 +78,12 @@ export default async function TeachHomePage() {
           ) : (
             <div className="grid-2">
               {coursesRes.rows.map((c) => (
-                <article key={c.id} className="card stack">
-                  <div>
-                    <span className="badge">{translateStatus(c.status, locale)}</span>
-                    <h3 style={{ marginTop: "8px" }}>{isEs ? c.title_es : c.title_en}</h3>
+                <article key={c.id} className="card stack" style={{ justifyContent: "space-between" }}>
+                  <div className="stack" style={{ gap: "8px" }}>
+                    <div>
+                      <span className="badge">{translateStatus(c.status, locale)}</span>
+                    </div>
+                    <h3 style={{ margin: 0 }}>{isEs ? c.title_es : c.title_en}</h3>
                   </div>
                   <div className="row">
                     <Link href={`/teach/courses/${c.id}`} className="btn btn-primary">

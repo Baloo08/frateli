@@ -11,6 +11,7 @@ const registerSchema = z.object({
   email: z.string().email(),
   password: z.string().min(8).max(128),
   preferredLocale: z.enum(["es", "en"]).default("es"),
+  consent8968: z.boolean().optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -25,6 +26,12 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid registration input" }, { status: 400 });
   }
+  if (parsed.data.consent8968 === false) {
+    return NextResponse.json(
+      { error: "Debe aceptar el consentimiento informado (Ley N.° 8968).", code: "consent_required" },
+      { status: 400 }
+    );
+  }
 
   const email = parsed.data.email.trim().toLowerCase();
   const exists = await query(`SELECT 1 FROM users WHERE email = $1`, [email]);
@@ -33,11 +40,19 @@ export async function POST(req: NextRequest) {
   }
 
   const passwordHash = await hashPassword(parsed.data.password);
+  const consentAccepted = parsed.data.consent8968 === true;
   const inserted = await query<{ id: string }>(
-    `INSERT INTO users (email, password_hash, full_name, role, status, preferred_locale, video_editor_enabled)
-     VALUES ($1, $2, $3, 'student', 'active', $4, false)
+    `INSERT INTO users (
+       email, password_hash, full_name, role, status, preferred_locale, video_editor_enabled,
+       consent_8968_accepted_at, consent_8968_version
+     )
+     VALUES (
+       $1, $2, $3, 'student', 'active', $4, false,
+       CASE WHEN $5::boolean THEN now() ELSE NULL END,
+       CASE WHEN $5::boolean THEN 'ley-8968-v1' ELSE NULL END
+     )
      RETURNING id`,
-    [email, passwordHash, parsed.data.fullName, parsed.data.preferredLocale]
+    [email, passwordHash, parsed.data.fullName, parsed.data.preferredLocale, consentAccepted]
   );
 
   const userId = inserted.rows[0].id;

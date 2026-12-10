@@ -56,7 +56,13 @@ export default async function CatalogPage({
     `SELECT id, slug, title_es, title_en, description_es, description_en, content_locale, passing_grade_pct::text
      FROM courses
      WHERE ${conditions.join(" AND ")}
-     ORDER BY created_at DESC`,
+     ORDER BY
+       CASE slug
+         WHEN 'historia-y-valores-mep' THEN 0
+         WHEN 'taller-espanol-mep' THEN 1
+         ELSE 2
+       END,
+       created_at DESC`,
     params
   ).catch(() => ({ rows: [] }));
 
@@ -74,10 +80,10 @@ export default async function CatalogPage({
       <div className="stack">
         <section className="card stack">
           <h1>{isEs ? "Catálogo de Cursos" : "Course Catalog"}</h1>
-          <p style={{ color: "var(--text-secondary)", margin: 0 }}>
+          <p className="prose" style={{ color: "var(--text-secondary)", margin: 0 }}>
             {isEs
-              ? "Explora todos los cursos publicados, filtra por idioma de contenido e inscríbete para comenzar."
-              : "Browse all published courses, filter by content language, and enroll to start learning."}
+              ? "Explora los cursos habilitados, filtra por idioma de contenido e inscríbete para comenzar."
+              : "Browse published courses, filter by content language, and enroll to start learning."}
           </p>
 
           <form method="GET" action="/catalog" className="grid-3">
@@ -101,7 +107,7 @@ export default async function CatalogPage({
               </select>
             </div>
 
-            <div style={{ display: "flex", alignItems: "flex-end", gap: "8px" }}>
+            <div className="row" style={{ alignItems: "flex-end", gap: "8px" }}>
               <button type="submit" className="btn btn-primary">
                 {isEs ? "Filtrar" : "Filter"}
               </button>
@@ -116,7 +122,7 @@ export default async function CatalogPage({
 
         {coursesRes.rows.length === 0 ? (
           <div className="card">
-            <p>
+            <p style={{ margin: 0 }}>
               {isEs
                 ? "No se encontraron cursos publicados con esos criterios."
                 : "No published courses matched your filters."}
@@ -152,7 +158,7 @@ export default async function CatalogPage({
                   </div>
                   <h2 style={{ margin: 0 }}>{title}</h2>
                   <p style={{ color: "var(--text-secondary)", margin: 0 }}>{desc}</p>
-                  <div className="row">
+                  <div className="row" style={{ marginTop: "auto" }}>
                     {isEnrolled ? (
                       <Link href={`/learn/courses/${course.id}`} className="btn btn-primary">
                         {isEs ? "Ir al curso" : "Open course"}
@@ -160,12 +166,20 @@ export default async function CatalogPage({
                     ) : user ? (
                       <EnrollButton courseId={course.id} locale={locale} />
                     ) : (
-                      <Link
-                        href={`/login?returnTo=/learn/courses/${course.id}`}
-                        className="btn btn-primary"
-                      >
-                        {isEs ? "Iniciar sesión e inscribirme" : "Sign in & enroll"}
-                      </Link>
+                      <>
+                        <Link
+                          href={`/checkout?course=${course.id}`}
+                          className="btn btn-primary"
+                        >
+                          {isEs ? "Inscribirme ahora" : "Enroll now"}
+                        </Link>
+                        <Link
+                          href={`/login?returnTo=/learn/courses/${course.id}`}
+                          className="btn"
+                        >
+                          {isEs ? "Iniciar sesión e inscribirme" : "Sign in & enroll"}
+                        </Link>
+                      </>
                     )}
                   </div>
                 </article>

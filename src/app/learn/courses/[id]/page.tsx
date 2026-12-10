@@ -13,8 +13,16 @@ import {
   listInteractiveResources,
   type InteractiveResourceRecord,
 } from "@/lib/interactive-resources";
+import {
+  guidedNotesSchema,
+  praxisWorkshopSchema,
+  projectInterpolatedFeedback,
+  projectSafeInterpolatedQuestion,
+  workedExamplesSchema,
+} from "@/lib/nous";
 import { AppShell } from "@/components/AppShell";
-import { StudentCourseClient } from "@/components/StudentCourseClient";
+import { StudentCourseClient, type NousModuleMetadata } from "@/components/StudentCourseClient";
+import type { CompanionCourseInfo } from "@/components/NousPraxisWorkshop";
 
 export const dynamic = "force-dynamic";
 
@@ -44,10 +52,13 @@ export default async function StudentCoursePage({
 
   const courseRes = await query<{
     id: string;
+    slug: string;
     title_es: string;
     title_en: string;
     passing_grade_pct: string;
-  }>(`SELECT id, title_es, title_en, passing_grade_pct::text FROM courses WHERE id = $1`, [courseId]);
+  }>(`SELECT id, slug, title_es, title_en, passing_grade_pct::text FROM courses WHERE id = $1`, [
+    courseId,
+  ]);
   const course = courseRes.rows[0];
   if (!course) notFound();
 
@@ -66,8 +77,16 @@ export default async function StudentCoursePage({
          FROM enrollments WHERE student_id = $1 AND course_id = $2 LIMIT 1`,
         [user.id, courseId]
       ),
-      query<{ id: string; title_es: string; title_en: string; sort_order: number }>(
-        `SELECT id, title_es, title_en, sort_order FROM modules WHERE course_id = $1 ORDER BY sort_order ASC`,
+      query<{
+        id: string;
+        title_es: string;
+        title_en: string;
+        sort_order: number;
+        nous_enabled: boolean;
+        nous_metadata_json: unknown;
+      }>(
+        `SELECT id, title_es, title_en, sort_order, nous_enabled, nous_metadata_json
+         FROM modules WHERE course_id = $1 ORDER BY sort_order ASC`,
         [courseId]
       ),
       query<{
@@ -83,6 +102,15 @@ export default async function StudentCoursePage({
         visual_aids_json: VisualAidItem[];
         content_locale: "es" | "en";
         video_asset_id: string | null;
+        nous_stage: number | null;
+        external_video_url: string | null;
+        external_vtt_es_url: string | null;
+        external_vtt_en_url: string | null;
+        interpolated_at_sec: number | null;
+        interpolated_question_json: unknown;
+        guided_notes_json: unknown;
+        worked_examples_json: unknown;
+        praxis_workshop_json: unknown;
         mp4_fallback_key: string | null;
         vtt_es_key: string | null;
         vtt_en_key: string | null;
@@ -91,6 +119,9 @@ export default async function StudentCoursePage({
         `SELECT l.id, l.module_id, l.lesson_type, l.title_es, l.title_en,
                 l.content_md_es, l.content_md_en, l.support_md_es, l.support_md_en,
                 l.visual_aids_json, l.content_locale, l.video_asset_id,
+                l.nous_stage, l.external_video_url, l.external_vtt_es_url, l.external_vtt_en_url,
+                l.interpolated_at_sec, l.interpolated_question_json,
+                l.guided_notes_json, l.worked_examples_json, l.praxis_workshop_json,
                 va.mp4_fallback_key, va.vtt_es_key, va.vtt_en_key, va.storage_driver
          FROM lessons l
          JOIN modules m ON m.id = l.module_id
@@ -133,7 +164,18 @@ export default async function StudentCoursePage({
 
   const enrollment = enrRes.rows[0] ?? null;
   const completedSet = new Set<string>();
-  const progressMap = new Map<string, { watched_sec: number; last_position_sec: number }>();
+  const progressMap = new Map<
+    string,
+    {
+      watched_sec: number;
+      last_position_sec: number;
+      interpolated_answered: boolean;
+      interpolated_answer_index: number | null;
+      nous_reflection: string | null;
+      praxis_essay_text: string | null;
+      praxis_oral_checked: boolean;
+    }
+  >();
 
   if (enrollment) {
     const lpRes = await query<{
@@ -141,8 +183,15 @@ export default async function StudentCoursePage({
       is_completed: boolean;
       watched_sec: number;
       last_position_sec: number;
+      interpolated_answered: boolean;
+      interpolated_answer_index: number | null;
+      nous_reflection: string | null;
+      praxis_essay_text: string | null;
+      praxis_oral_checked: boolean;
     }>(
-      `SELECT lesson_id, is_completed, watched_sec, last_position_sec
+      `SELECT lesson_id, is_completed, watched_sec, last_position_sec,
+              interpolated_answered, interpolated_answer_index,
+              nous_reflection, praxis_essay_text, praxis_oral_checked
        FROM lesson_progress WHERE enrollment_id = $1`,
       [enrollment.id]
     );
@@ -151,6 +200,11 @@ export default async function StudentCoursePage({
       progressMap.set(r.lesson_id, {
         watched_sec: Number(r.watched_sec) || 0,
         last_position_sec: Number(r.last_position_sec) || 0,
+        interpolated_answered: Boolean(r.interpolated_answered),
+        interpolated_answer_index: r.interpolated_answer_index ?? null,
+        nous_reflection: r.nous_reflection ?? null,
+        praxis_essay_text: r.praxis_essay_text ?? null,
+        praxis_oral_checked: Boolean(r.praxis_oral_checked),
       });
     });
   }
@@ -167,13 +221,21 @@ export default async function StudentCoursePage({
   if (activeLesson) {
     if (activeLesson.mp4_fallback_key && activeLesson.storage_driver) {
       videoUrl = await getSignedReadUrl(activeLesson.mp4_fallback_key, activeLesson.storage_driver);
+    } else if (activeLesson.external_video_url) {
+      videoUrl = activeLesson.external_video_url;
     }
+
     const vttKey =
       locale === "en"
         ? activeLesson.vtt_en_key || activeLesson.vtt_es_key
         : activeLesson.vtt_es_key || activeLesson.vtt_en_key;
     if (vttKey && activeLesson.storage_driver) {
       vttUrl = await getSignedReadUrl(vttKey, activeLesson.storage_driver);
+    } else {
+      vttUrl =
+        (locale === "en"
+          ? activeLesson.external_vtt_en_url || activeLesson.external_vtt_es_url
+          : activeLesson.external_vtt_es_url || activeLesson.external_vtt_en_url) || null;
     }
 
     const rawAids = Array.isArray(activeLesson.visual_aids_json)
@@ -224,6 +286,7 @@ export default async function StudentCoursePage({
     );
   }
 
+  // Strictly omit correct_answer_json, explanation_es, explanation_en, and distractor_autopsy_json!
   const assessmentsWithQuestions = await Promise.all(
     assessmentsRes.rows.map(async (a) => {
       const [qRes, attemptsRes] = await Promise.all([
@@ -233,8 +296,11 @@ export default async function StudentCoursePage({
           prompt_es: string;
           prompt_en: string;
           options_json: { es?: string[]; en?: string[] };
+          thematic_axis_es: string | null;
+          thematic_axis_en: string | null;
         }>(
-          `SELECT id, question_type, prompt_es, prompt_en, options_json
+          `SELECT id, question_type, prompt_es, prompt_en, options_json,
+                  thematic_axis_es, thematic_axis_en
            FROM assessment_questions WHERE assessment_id = $1 ORDER BY sort_order ASC`,
           [a.id]
         ),
@@ -299,6 +365,77 @@ export default async function StudentCoursePage({
 
   const activeProgress = activeLesson ? progressMap.get(activeLesson.id) : undefined;
 
+  const interpolatedQuestion = activeLesson
+    ? projectSafeInterpolatedQuestion(
+        activeLesson.interpolated_question_json,
+        activeLesson.interpolated_at_sec
+      )
+    : null;
+  const interpolatedFeedback = activeLesson
+    ? projectInterpolatedFeedback(
+        activeLesson.interpolated_question_json,
+        Boolean(activeProgress?.interpolated_answered),
+        activeProgress?.interpolated_answer_index ?? null
+      )
+    : null;
+
+  const parsedGuidedNotes = activeLesson?.guided_notes_json
+    ? guidedNotesSchema.safeParse(activeLesson.guided_notes_json)
+    : null;
+  const guidedNotes = parsedGuidedNotes?.success ? parsedGuidedNotes.data : null;
+
+  const parsedWorkedExamples = activeLesson?.worked_examples_json
+    ? workedExamplesSchema.safeParse(activeLesson.worked_examples_json)
+    : null;
+  const workedExamples = parsedWorkedExamples?.success ? parsedWorkedExamples.data : null;
+
+  const parsedPraxisWorkshop = activeLesson?.praxis_workshop_json
+    ? praxisWorkshopSchema.safeParse(activeLesson.praxis_workshop_json)
+    : null;
+  const praxisWorkshop = parsedPraxisWorkshop?.success ? parsedPraxisWorkshop.data : null;
+
+  const activeModuleRow = activeLesson
+    ? modulesRes.rows.find((m) => m.id === activeLesson.module_id) ?? null
+    : modulesRes.rows[0] ?? null;
+  const activeModuleMeta =
+    activeModuleRow?.nous_metadata_json && typeof activeModuleRow.nous_metadata_json === "object"
+      ? (activeModuleRow.nous_metadata_json as NousModuleMetadata)
+      : null;
+
+  let companionCourse: CompanionCourseInfo | null = null;
+  const companionSlug =
+    praxisWorkshop?.targetCourseSlug || activeModuleMeta?.companionCourseSlug || null;
+  if (companionSlug && companionSlug !== course.slug) {
+    const compRes = await query<{
+      id: string;
+      slug: string;
+      title_es: string;
+      title_en: string;
+    }>(
+      `SELECT id, slug, title_es, title_en
+       FROM courses
+       WHERE slug = $1 AND status = 'published'
+       LIMIT 1`,
+      [companionSlug]
+    );
+    const comp = compRes.rows[0];
+    if (comp) {
+      const compEnrRes = await query<{ id: string }>(
+        `SELECT id FROM enrollments
+         WHERE student_id = $1 AND course_id = $2 AND status <> 'dropped'
+         LIMIT 1`,
+        [user.id, comp.id]
+      );
+      companionCourse = {
+        id: comp.id,
+        slug: comp.slug,
+        titleEs: comp.title_es,
+        titleEn: comp.title_en,
+        enrolled: Boolean(compEnrRes.rowCount),
+      };
+    }
+  }
+
   return (
     <AppShell user={user} locale={locale} activePortal="learn">
       <div className="stack">
@@ -317,7 +454,16 @@ export default async function StudentCoursePage({
         <StudentCourseClient
           course={course}
           enrollment={enrollment}
-          modules={modulesRes.rows}
+          modules={modulesRes.rows.map((mod) => ({
+            id: mod.id,
+            title_es: mod.title_es,
+            title_en: mod.title_en,
+            nousEnabled: Boolean(mod.nous_enabled),
+            nousMetadata:
+              mod.nous_metadata_json && typeof mod.nous_metadata_json === "object"
+                ? (mod.nous_metadata_json as NousModuleMetadata)
+                : null,
+          }))}
           lessons={lessonsRes.rows.map((l) => ({
             id: l.id,
             module_id: l.module_id,
@@ -326,6 +472,7 @@ export default async function StudentCoursePage({
             title_en: l.title_en,
             completed: completedSet.has(l.id),
             interactiveCount: interactiveCountMap.get(l.id) ?? 0,
+            nousStage: l.nous_stage ?? null,
           }))}
           activeLesson={
             activeLesson
@@ -345,6 +492,15 @@ export default async function StudentCoursePage({
                   completed: completedSet.has(activeLesson.id),
                   watchedSec: activeProgress?.watched_sec ?? 0,
                   lastPositionSec: activeProgress?.last_position_sec ?? 0,
+                  nousStage: activeLesson.nous_stage ?? null,
+                  interpolatedQuestion,
+                  interpolatedFeedback,
+                  guidedNotes,
+                  workedExamples,
+                  praxisWorkshop,
+                  nousReflection: activeProgress?.nous_reflection ?? null,
+                  praxisEssayText: activeProgress?.praxis_essay_text ?? null,
+                  praxisOralChecked: activeProgress?.praxis_oral_checked ?? false,
                 }
               : null
           }
@@ -355,6 +511,7 @@ export default async function StudentCoursePage({
           }))}
           locale={locale}
           timeZone={user.timeZone ?? "UTC"}
+          companionCourse={companionCourse}
         />
       </div>
     </AppShell>

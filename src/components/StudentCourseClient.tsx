@@ -2,29 +2,35 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import { formatDateTime, formatNumber, type Locale } from "@/i18n/format";
+import { useEffect, useState } from "react";
+import { formatDateTime, formatNumber, getMessages, type Locale } from "@/i18n/format";
 import type { InteractiveResourceRecord } from "@/lib/interactive-resources";
+import type {
+  GuidedNotes101010,
+  InterpolatedFeedback,
+  InterpolatedQuestionPublic,
+  PraxisWorkshopConfig,
+  WorkedExampleItem,
+} from "@/lib/nous";
 import { NapkinVisualDiagram, type VisualAidView } from "./NapkinVisualDiagram";
 import { InteractiveHtmlPlayer } from "./InteractiveHtmlPlayer";
+import { NousVideoPlayer } from "./NousVideoPlayer";
+import { NousSimulatorPanel, type SimulatorAssessmentItem } from "./NousSimulatorPanel";
+import { NousPraxisWorkshop, type CompanionCourseInfo } from "./NousPraxisWorkshop";
 
-interface AssessmentItem {
-  id: string;
-  lesson_id: string | null;
-  assessment_type: "graded" | "practice";
-  title_es: string;
-  title_en: string;
-  passing_score_pct: string;
-  time_limit_min?: number | null;
-  max_attempts?: number;
-  attemptsUsed?: number;
-  questions: {
-    id: string;
-    question_type: string;
-    prompt_es: string;
-    prompt_en: string;
-    options_json: { es?: string[]; en?: string[] };
-  }[];
+export interface NousModuleMetadata {
+  convocatoria?: string;
+  companionCourseSlug?: string;
+  mottoEs?: string;
+  mottoEn?: string;
+  nepsis?: {
+    titleEs?: string;
+    titleEn?: string;
+    problemEs?: string;
+    problemEn?: string;
+    questionEs?: string;
+    questionEn?: string;
+  };
 }
 
 export function StudentCourseClient({
@@ -37,6 +43,7 @@ export function StudentCourseClient({
   calendarEvents,
   locale,
   timeZone = "UTC",
+  companionCourse = null,
 }: {
   course: { id: string; title_es: string; title_en: string; passing_grade_pct: string };
   enrollment: {
@@ -47,7 +54,13 @@ export function StudentCourseClient({
     assessment_time_multiplier?: string;
     assessment_untimed?: boolean;
   } | null;
-  modules: { id: string; title_es: string; title_en: string }[];
+  modules: {
+    id: string;
+    title_es: string;
+    title_en: string;
+    nousEnabled?: boolean;
+    nousMetadata?: NousModuleMetadata | null;
+  }[];
   lessons: {
     id: string;
     module_id: string;
@@ -56,6 +69,7 @@ export function StudentCourseClient({
     title_en: string;
     completed: boolean;
     interactiveCount?: number;
+    nousStage?: number | null;
   }[];
   activeLesson: {
     id: string;
@@ -73,68 +87,62 @@ export function StudentCourseClient({
     completed: boolean;
     watchedSec?: number;
     lastPositionSec?: number;
+    nousStage?: number | null;
+    interpolatedQuestion?: InterpolatedQuestionPublic | null;
+    interpolatedFeedback?: InterpolatedFeedback | null;
+    guidedNotes?: GuidedNotes101010 | null;
+    workedExamples?: WorkedExampleItem[] | null;
+    praxisWorkshop?: PraxisWorkshopConfig | null;
+    nousReflection?: string | null;
+    praxisEssayText?: string | null;
+    praxisOralChecked?: boolean;
   } | null;
-  assessments: AssessmentItem[];
+  assessments: SimulatorAssessmentItem[];
   calendarEvents: { id: string; title: string; starts_at: string; meet_link: string | null }[];
   locale: Locale;
   timeZone?: string;
+  companionCourse?: CompanionCourseInfo | null;
 }) {
   const router = useRouter();
   const isEs = locale === "es";
+  const m = getMessages(locale);
   const isPreviewer = !enrollment;
 
-  const [answers, setAnswers] = useState<Record<string, unknown>>({});
-  const [practiceFeedback, setPracticeFeedback] = useState<
-    Record<string, { correct: boolean; explanationEs: string | null; explanationEn: string | null }>
-  >({});
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Video tracking refs
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const lastReportedAtRef = useRef<number>(0);
+  // Stage 1 Nepsis reflection
+  const [nepsisReflection, setNepsisReflection] = useState<string>(
+    activeLesson?.nousReflection ?? ""
+  );
+  const [savingReflection, setSavingReflection] = useState(false);
 
-  // WCAG 2.2.1 timer state per assessment
-  const [timers, setTimers] = useState<Record<string, number>>({});
-  const [clockHidden, setClockHidden] = useState<Record<string, boolean>>({});
-  const [timerAnnouncement, setTimerAnnouncement] = useState<string | null>(null);
+  // Stage 2 Video pause-gate state
+  const [videoPositionSec, setVideoPositionSec] = useState<number>(
+    activeLesson?.lastPositionSec ?? 0
+  );
+  const [videoUnlocked, setVideoUnlocked] = useState<boolean>(
+    !activeLesson?.interpolatedQuestion || Boolean(activeLesson?.interpolatedFeedback)
+  );
 
-  // WCAG 3.3.4 Pre-submit review dialog
-  const reviewDialogRef = useRef<HTMLDialogElement | null>(null);
-  const [reviewAssessment, setReviewAssessment] = useState<AssessmentItem | null>(null);
+  // Stage 3 10-10-10 active tab
+  const [notesTab, setNotesTab] = useState<"context" | "concepts" | "synthesis">("context");
 
   useEffect(() => {
-    const activeIds = Object.keys(timers).filter((id) => timers[id] > 0);
-    if (activeIds.length === 0) return;
-
-    const interval = window.setInterval(() => {
-      setTimers((prev) => {
-        const next = { ...prev };
-        for (const id of Object.keys(next)) {
-          if (next[id] > 0) {
-            next[id] -= 1;
-            if (next[id] === 300) {
-              setTimerAnnouncement(
-                isEs ? "Quedan 5 minutos en tu evaluación." : "5 minutes remaining in your assessment."
-              );
-            } else if (next[id] === 60) {
-              setTimerAnnouncement(
-                isEs ? "Queda 1 minuto en tu evaluación." : "1 minute remaining in your assessment."
-              );
-            } else if (next[id] === 0) {
-              setTimerAnnouncement(
-                isEs ? "El tiempo sugerido ha finalizado." : "The suggested time limit has ended."
-              );
-            }
-          }
-        }
-        return next;
-      });
-    }, 1000);
-
-    return () => window.clearInterval(interval);
-  }, [timers, isEs]);
+    setNepsisReflection(activeLesson?.nousReflection ?? "");
+    setVideoPositionSec(activeLesson?.lastPositionSec ?? 0);
+    setVideoUnlocked(
+      !activeLesson?.interpolatedQuestion || Boolean(activeLesson?.interpolatedFeedback)
+    );
+    setNotesTab("context");
+  }, [
+    activeLesson?.id,
+    activeLesson?.nousReflection,
+    activeLesson?.lastPositionSec,
+    activeLesson?.interpolatedQuestion,
+    activeLesson?.interpolatedFeedback,
+  ]);
 
   async function reportVideoProgress(currentTime: number, isCompleted: boolean) {
     if (!activeLesson || isPreviewer) return;
@@ -157,13 +165,46 @@ export function StudentCourseClient({
     }
   }
 
+  async function saveStage1Reflection() {
+    if (!activeLesson || isPreviewer) return;
+    setSavingReflection(true);
+    setStatusMsg(null);
+    setErrorMsg(null);
+    try {
+      const res = await fetch("/api/learn/progress", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          courseId: course.id,
+          lessonId: activeLesson.id,
+          nousReflection: nepsisReflection,
+          isCompleted: false,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setErrorMsg(data?.error || "Error");
+        return;
+      }
+      setStatusMsg(
+        isEs ? "Reflexión Nepsis guardada correctamente." : "Nepsis reflection saved."
+      );
+    } finally {
+      setSavingReflection(false);
+    }
+  }
+
   async function markComplete() {
     if (!activeLesson || isPreviewer) return;
+    if (activeLesson.interpolatedQuestion && !videoUnlocked) {
+      setErrorMsg(m.nous.dilemmaRequired);
+      return;
+    }
     setBusy(true);
     setStatusMsg(null);
     setErrorMsg(null);
     try {
-      const currentPos = Math.round(videoRef.current?.currentTime ?? activeLesson.lastPositionSec ?? 0);
+      const currentPos = Math.round(videoPositionSec || activeLesson.lastPositionSec || 0);
       const res = await fetch("/api/learn/progress", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -195,72 +236,38 @@ export function StudentCourseClient({
     }
   }
 
-  function handleAssessmentSubmitClick(ass: AssessmentItem) {
-    if (isPreviewer) return;
-    if (ass.assessment_type === "graded") {
-      setReviewAssessment(ass);
-      reviewDialogRef.current?.showModal();
-      return;
-    }
-    void submitQuiz(ass.id);
-  }
-
-  async function submitQuiz(assessmentId: string) {
-    if (isPreviewer) return;
-    setBusy(true);
-    setStatusMsg(null);
-    setErrorMsg(null);
-    try {
-      const res = await fetch(`/api/learn/assessments/${assessmentId}/submit`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ answers }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setErrorMsg(data.error || "Error");
-        return;
-      }
-      if (data.itemFeedback) {
-        setPracticeFeedback((prev) => ({ ...prev, ...data.itemFeedback }));
-      }
-      setStatusMsg(
-        data.pendingManualReview
-          ? isEs
-            ? "Evaluación enviada para calificación docente."
-            : "Assessment submitted for teacher grading."
-          : data.assessmentType === "practice"
-          ? isEs
-            ? `Práctica completada: ${formatNumber(Number(data.finalScorePct), locale)}% de aciertos. Revisa las explicaciones abajo.`
-            : `Practice completed: ${formatNumber(Number(data.finalScorePct), locale)}% score. Review explanations below.`
-          : isEs
-          ? `Nota obtenida: ${formatNumber(Number(data.finalScorePct), locale)}% (${data.passed ? "Aprobado" : "No aprobado"})`
-          : `Score: ${formatNumber(Number(data.finalScorePct), locale)}% (${data.passed ? "Passed" : "Not passed"})`
-      );
-      router.refresh();
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function toggleMultiChoice(questionId: string, idx: number, checked: boolean) {
-    const existing = Array.isArray(answers[questionId])
-      ? (answers[questionId] as number[])
-      : [];
-    const next = checked
-      ? Array.from(new Set([...existing, idx]))
-      : existing.filter((v) => v !== idx);
-    setAnswers({ ...answers, [questionId]: next });
-  }
-
-  function formatCountdown(totalSec: number): string {
-    const mins = Math.floor(totalSec / 60);
-    const secs = totalSec % 60;
-    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
-  }
-
   const visibleAssessments = assessments.filter(
     (a) => !a.lesson_id || a.lesson_id === activeLesson?.id
+  );
+
+  const activeLessonMeta = activeLesson
+    ? lessons.find((l) => l.id === activeLesson.id) ?? null
+    : null;
+  const activeModule = activeLessonMeta
+    ? modules.find((mod) => mod.id === activeLessonMeta.module_id) ?? modules[0] ?? null
+    : modules[0] ?? null;
+  const activeModuleLessons = activeModule
+    ? lessons.filter((l) => l.module_id === activeModule.id)
+    : [];
+  const isNousModule =
+    Boolean(activeModule?.nousEnabled) || activeModuleLessons.some((l) => l.nousStage != null);
+
+  const stageLabels = [
+    m.nous.stage1Label,
+    m.nous.stage2Label,
+    m.nous.stage3Label,
+    m.nous.stage4Label,
+    m.nous.stage5Label,
+    m.nous.stage6Label,
+  ];
+
+  const activeIndex = activeLesson
+    ? lessons.findIndex((l) => l.id === activeLesson.id)
+    : -1;
+  const nextLesson =
+    activeIndex >= 0 && activeIndex + 1 < lessons.length ? lessons[activeIndex + 1] : null;
+  const dilemmaLocked = Boolean(
+    activeLesson?.interpolatedQuestion && !videoUnlocked
   );
 
   return (
@@ -299,21 +306,77 @@ export function StudentCourseClient({
         </div>
       )}
 
+      {isNousModule && activeModule && (
+        <nav
+          className="card stack"
+          aria-label={isEs ? "Ciclo Nous de 6 etapas" : "6-Stage Nous Learning Cycle"}
+          data-testid="nous-stepper-nav"
+        >
+          <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+            <strong style={{ fontSize: "0.9375rem" }}>
+              {isEs ? activeModule.title_es : activeModule.title_en}
+            </strong>
+            <span className="badge badge-info">
+              {isEs ? "Enfoque Nous · 6 etapas" : "Nous Approach · 6 Stages"}
+            </span>
+          </div>
+          <div className="nous-stepper">
+            {stageLabels.map((label, idx) => {
+              const stageNum = idx + 1;
+              const stageLesson =
+                activeModuleLessons.find((l) => l.nousStage === stageNum) ??
+                activeModuleLessons[idx] ??
+                null;
+              const isCurrent = Boolean(stageLesson && activeLesson?.id === stageLesson.id);
+              const blockedByDilemma = dilemmaLocked && stageNum >= 3;
+
+              return (
+                <button
+                  key={stageNum}
+                  type="button"
+                  className="nous-step-btn"
+                  aria-current={isCurrent ? "step" : undefined}
+                  disabled={!stageLesson || blockedByDilemma}
+                  onClick={() => {
+                    if (stageLesson && !blockedByDilemma) {
+                      router.push(`/learn/courses/${course.id}?lessonId=${stageLesson.id}`);
+                    }
+                  }}
+                >
+                  <span>{label}</span>
+                  {stageLesson?.completed && <span aria-hidden="true">✓</span>}
+                </button>
+              );
+            })}
+          </div>
+          {dilemmaLocked && (
+            <p className="hint" style={{ margin: 0 }}>
+              {m.nous.dilemmaRequired}
+            </p>
+          )}
+        </nav>
+      )}
+
       <div aria-live="polite">
         {statusMsg && <div className="alert alert-success">{statusMsg}</div>}
-        {errorMsg && <div className="alert alert-error" role="alert">{errorMsg}</div>}
-        {timerAnnouncement && <div className="visually-hidden">{timerAnnouncement}</div>}
+        {errorMsg && (
+          <div className="alert alert-error" role="alert">
+            {errorMsg}
+          </div>
+        )}
       </div>
 
       <div className="course-layout">
         <aside className="card stack" aria-label={isEs ? "Temario del curso" : "Course syllabus"}>
           <h2>{isEs ? "Contenido" : "Syllabus"}</h2>
-          {modules.map((m) => (
-            <div key={m.id}>
-              <h3 style={{ fontSize: "1rem", marginBottom: "6px" }}>{isEs ? m.title_es : m.title_en}</h3>
+          {modules.map((mod) => (
+            <div key={mod.id}>
+              <h3 style={{ fontSize: "1rem", marginBottom: "6px" }}>
+                {isEs ? mod.title_es : mod.title_en}
+              </h3>
               <ul style={{ listStyle: "none", padding: 0, margin: 0 }} className="stack">
                 {lessons
-                  .filter((l) => l.module_id === m.id)
+                  .filter((l) => l.module_id === mod.id)
                   .map((l) => (
                     <li key={l.id}>
                       <Link
@@ -325,10 +388,7 @@ export function StudentCourseClient({
                         <span>
                           {isEs ? l.title_es : l.title_en}
                           {(l.interactiveCount ?? 0) > 0 && (
-                            <span
-                              className="badge badge-info"
-                              style={{ marginLeft: "6px" }}
-                            >
+                            <span className="badge badge-info" style={{ marginLeft: "6px" }}>
                               {isEs ? "Interactivo" : "Interactive"}
                             </span>
                           )}
@@ -349,7 +409,13 @@ export function StudentCourseClient({
                   <li key={ev.id}>
                     {ev.title} ({formatDateTime(ev.starts_at, locale, timeZone)})
                     {ev.meet_link && (
-                      <> — <a href={ev.meet_link} target="_blank" rel="noreferrer">Meet</a></>
+                      <>
+                        {" "}
+                        —{" "}
+                        <a href={ev.meet_link} target="_blank" rel="noreferrer">
+                          Meet
+                        </a>
+                      </>
                     )}
                   </li>
                 ))}
@@ -363,44 +429,76 @@ export function StudentCourseClient({
             <article className="card stack">
               <h2>{activeLesson.title}</h2>
 
-              {activeLesson.videoUrl && (
-                <video
-                  ref={videoRef}
-                  controls
-                  preload="metadata"
-                  style={{ width: "100%", borderRadius: "8px", background: "#000" }}
-                  onLoadedMetadata={(e) => {
-                    const el = e.currentTarget;
-                    const resume = activeLesson.lastPositionSec ?? 0;
-                    if (resume > 0 && Number.isFinite(el.duration) && resume < el.duration) {
-                      el.currentTime = resume;
-                    }
-                  }}
-                  onTimeUpdate={(e) => {
-                    const now = Date.now();
-                    if (now - lastReportedAtRef.current >= 10_000) {
-                      lastReportedAtRef.current = now;
-                      void reportVideoProgress(e.currentTarget.currentTime, false);
-                    }
-                  }}
-                  onPause={(e) => {
-                    void reportVideoProgress(e.currentTarget.currentTime, false);
-                  }}
-                  onEnded={(e) => {
-                    void reportVideoProgress(e.currentTarget.duration || e.currentTarget.currentTime, true);
-                  }}
-                >
-                  <source src={activeLesson.videoUrl} />
-                  {activeLesson.vttUrl && (
-                    <track
-                      src={activeLesson.vttUrl}
-                      kind="captions"
-                      srcLang={activeLesson.contentLocale}
-                      label={activeLesson.contentLocale === "es" ? "Español" : "English"}
-                      default
-                    />
+              {activeLesson.nousStage === 1 && activeModule?.nousMetadata?.nepsis && (
+                <section className="card-calm stack" aria-label={m.nous.stage1Label}>
+                  <h3 style={{ margin: 0 }}>
+                    {isEs
+                      ? activeModule.nousMetadata.nepsis.titleEs
+                      : activeModule.nousMetadata.nepsis.titleEn}
+                  </h3>
+                  <p style={{ margin: 0 }}>
+                    {isEs
+                      ? activeModule.nousMetadata.nepsis.problemEs
+                      : activeModule.nousMetadata.nepsis.problemEn}
+                  </p>
+                  {(activeModule.nousMetadata.nepsis.questionEs ||
+                    activeModule.nousMetadata.nepsis.questionEn) && (
+                    <div className="alert">
+                      <strong>
+                        {isEs ? "Pregunta generadora:" : "Guiding question:"}
+                      </strong>{" "}
+                      {isEs
+                        ? activeModule.nousMetadata.nepsis.questionEs
+                        : activeModule.nousMetadata.nepsis.questionEn}
+                    </div>
                   )}
-                </video>
+                  <div className="field" style={{ marginBottom: 0 }}>
+                    <label htmlFor={`nepsis-reflection-${activeLesson.id}`}>
+                      {isEs
+                        ? "Tu intuición inicial (opcional, se guarda en tu cuaderno)"
+                        : "Your initial reflection (optional, saved to your notebook)"}
+                    </label>
+                    <textarea
+                      id={`nepsis-reflection-${activeLesson.id}`}
+                      rows={3}
+                      value={nepsisReflection}
+                      disabled={isPreviewer}
+                      onChange={(e) => setNepsisReflection(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={savingReflection || isPreviewer}
+                      onClick={() => void saveStage1Reflection()}
+                    >
+                      {savingReflection
+                        ? m.common.loading
+                        : isEs
+                        ? "Guardar reflexión"
+                        : "Save reflection"}
+                    </button>
+                  </div>
+                </section>
+              )}
+
+              {activeLesson.videoUrl && (
+                <NousVideoPlayer
+                  courseId={course.id}
+                  lessonId={activeLesson.id}
+                  videoUrl={activeLesson.videoUrl}
+                  vttUrl={activeLesson.vttUrl}
+                  contentLocale={activeLesson.contentLocale}
+                  locale={locale}
+                  lastPositionSec={activeLesson.lastPositionSec ?? 0}
+                  isPreviewer={isPreviewer}
+                  interpolatedQuestion={activeLesson.interpolatedQuestion ?? null}
+                  initialFeedback={activeLesson.interpolatedFeedback ?? null}
+                  onReportProgress={reportVideoProgress}
+                  onPositionUpdate={setVideoPositionSec}
+                  onUnlockedChange={setVideoUnlocked}
+                />
               )}
 
               {activeLesson.htmlContent && (
@@ -409,6 +507,121 @@ export function StudentCourseClient({
                   lang={activeLesson.contentFallbackLocale}
                   dangerouslySetInnerHTML={{ __html: activeLesson.htmlContent }}
                 />
+              )}
+
+              {activeLesson.guidedNotes && (
+                <section
+                  className="card-calm stack"
+                  aria-label={m.nous.stage3Label}
+                  data-testid="nous-guided-notes"
+                >
+                  <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+                    <h3 style={{ margin: 0 }}>
+                      {isEs ? "Notas Guiadas 10-10-10" : "10-10-10 Guided Notes"}
+                    </h3>
+                    <div className="row" role="tablist" aria-label="10-10-10">
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={notesTab === "context"}
+                        className="nous-step-btn"
+                        aria-current={notesTab === "context" ? "step" : undefined}
+                        onClick={() => setNotesTab("context")}
+                      >
+                        {isEs ? "10 Contexto" : "10 Context"}
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={notesTab === "concepts"}
+                        className="nous-step-btn"
+                        aria-current={notesTab === "concepts" ? "step" : undefined}
+                        onClick={() => setNotesTab("concepts")}
+                      >
+                        {isEs ? "10 Conceptos" : "10 Concepts"}
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={notesTab === "synthesis"}
+                        className="nous-step-btn"
+                        aria-current={notesTab === "synthesis" ? "step" : undefined}
+                        onClick={() => setNotesTab("synthesis")}
+                      >
+                        {isEs ? "10 Síntesis" : "10 Synthesis"}
+                      </button>
+                    </div>
+                  </div>
+
+                  {notesTab === "context" && (
+                    <ol style={{ margin: 0, paddingLeft: "20px" }} className="stack">
+                      {(isEs
+                        ? activeLesson.guidedNotes.context10.es
+                        : activeLesson.guidedNotes.context10.en
+                      ).map((line, i) => (
+                        <li key={i}>{line}</li>
+                      ))}
+                    </ol>
+                  )}
+
+                  {notesTab === "concepts" && (
+                    <div className="grid-2">
+                      {activeLesson.guidedNotes.concepts10.map((c, i) => (
+                        <div key={i} className="card stack" style={{ gap: "6px" }}>
+                          <strong>
+                            {i + 1}. {isEs ? c.termEs : c.termEn}
+                          </strong>
+                          <p style={{ margin: 0, color: "var(--text-secondary)" }}>
+                            {isEs ? c.defEs : c.defEn}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {notesTab === "synthesis" && (
+                    <ol style={{ margin: 0, paddingLeft: "20px" }} className="stack">
+                      {(isEs
+                        ? activeLesson.guidedNotes.synthesis10.es
+                        : activeLesson.guidedNotes.synthesis10.en
+                      ).map((line, i) => (
+                        <li key={i}>{line}</li>
+                      ))}
+                    </ol>
+                  )}
+                </section>
+              )}
+
+              {activeLesson.workedExamples && activeLesson.workedExamples.length > 0 && (
+                <section
+                  className="stack"
+                  aria-label={m.nous.stage4Label}
+                  data-testid="nous-worked-examples"
+                >
+                  {activeLesson.workedExamples.map((ex) => (
+                    <article key={ex.id} className="card stack">
+                      <h3 style={{ margin: 0 }}>{isEs ? ex.titleEs : ex.titleEn}</h3>
+                      <p style={{ margin: 0, color: "var(--text-secondary)" }}>
+                        {isEs ? ex.contextEs : ex.contextEn}
+                      </p>
+                      <div className="alert">
+                        <strong>{isEs ? "Pregunta:" : "Prompt:"}</strong>{" "}
+                        {isEs ? ex.questionEs : ex.questionEn}
+                      </div>
+                      <ol style={{ margin: 0, paddingLeft: "20px" }} className="stack">
+                        {ex.steps.map((step, sIdx) => (
+                          <li key={sIdx}>
+                            <strong>{isEs ? step.titleEs : step.titleEn}:</strong>{" "}
+                            <span>{isEs ? step.detailEs : step.detailEn}</span>
+                          </li>
+                        ))}
+                      </ol>
+                      <div className="alert alert-success">
+                        {isEs ? ex.conclusionEs : ex.conclusionEn}
+                      </div>
+                    </article>
+                  ))}
+                </section>
               )}
 
               {(activeLesson.supportHtml || activeLesson.visualAids.length > 0) && (
@@ -478,21 +691,57 @@ export function StudentCourseClient({
                 </section>
               )}
 
-              <div>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={busy || activeLesson.completed || isPreviewer}
-                  onClick={markComplete}
-                >
-                  {activeLesson.completed
-                    ? isEs
-                      ? "Lección completada ✓"
-                      : "Lesson completed ✓"
-                    : isEs
-                    ? "Marcar lección completada"
-                    : "Mark lesson complete"}
-                </button>
+              {activeLesson.praxisWorkshop && (
+                <NousPraxisWorkshop
+                  courseId={course.id}
+                  lessonId={activeLesson.id}
+                  locale={locale}
+                  isPreviewer={isPreviewer}
+                  isCompleted={activeLesson.completed}
+                  praxis={activeLesson.praxisWorkshop}
+                  initialReflection={activeLesson.nousReflection}
+                  initialEssayText={activeLesson.praxisEssayText}
+                  initialOralChecked={activeLesson.praxisOralChecked}
+                  companionCourse={companionCourse}
+                  onStatusMsg={setStatusMsg}
+                  onErrorMsg={setErrorMsg}
+                />
+              )}
+
+              <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+                {!activeLesson.praxisWorkshop ? (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={busy || activeLesson.completed || isPreviewer || dilemmaLocked}
+                    onClick={markComplete}
+                  >
+                    {activeLesson.completed
+                      ? isEs
+                        ? "Lección completada ✓"
+                        : "Lesson completed ✓"
+                      : isEs
+                      ? "Marcar lección completada"
+                      : "Mark lesson complete"}
+                  </button>
+                ) : (
+                  <span />
+                )}
+
+                {nextLesson && (
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={dilemmaLocked}
+                    onClick={() => {
+                      if (!dilemmaLocked) {
+                        router.push(`/learn/courses/${course.id}?lessonId=${nextLesson.id}`);
+                      }
+                    }}
+                  >
+                    {isEs ? "Siguiente etapa →" : "Next stage →"}
+                  </button>
+                )}
               </div>
             </article>
           ) : (
@@ -501,272 +750,20 @@ export function StudentCourseClient({
             </div>
           )}
 
-          {visibleAssessments.map((ass) => {
-            const untimed = Boolean(enrollment?.assessment_untimed);
-            const multiplier = Number(enrollment?.assessment_time_multiplier ?? 1);
-            const effectiveMinutes =
-              ass.time_limit_min && ass.time_limit_min > 0
-                ? Math.round(ass.time_limit_min * (Number.isFinite(multiplier) ? multiplier : 1))
-                : 0;
-            const remainingSec = timers[ass.id];
-            const isClockHidden = Boolean(clockHidden[ass.id]);
-
-            return (
-              <section key={ass.id} className="card stack">
-                <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
-                  <h2 style={{ margin: 0 }}>{isEs ? ass.title_es : ass.title_en}</h2>
-                  <div className="row" style={{ gap: "8px" }}>
-                    <span className={`badge ${ass.assessment_type === "practice" ? "badge-success" : ""}`}>
-                      {ass.assessment_type === "practice"
-                        ? isEs
-                          ? "Práctica interactiva"
-                          : "Interactive Practice"
-                        : isEs
-                        ? "Evaluación calificada"
-                        : "Graded Assessment"}
-                    </span>
-                    {effectiveMinutes > 0 && untimed && (
-                      <span className="badge badge-info">
-                        {isEs ? "Sin límite de tiempo (WCAG 2.2.1)" : "Untimed (WCAG 2.2.1)"}
-                      </span>
-                    )}
-                    {effectiveMinutes > 0 && !untimed && multiplier > 1 && (
-                      <span className="badge badge-info">
-                        {multiplier}× {isEs ? "Tiempo extendido" : "Extended time"}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {ass.assessment_type === "graded" && (
-                  <p className="hint" style={{ margin: 0 }}>
-                    {isEs
-                      ? `Nota mínima para aprobar: ${ass.passing_score_pct}%`
-                      : `Passing score: ${ass.passing_score_pct}%`}
-                    {typeof ass.max_attempts === "number" &&
-                      ` · ${isEs ? "Intentos" : "Attempts"}: ${ass.attemptsUsed ?? 0}/${ass.max_attempts}`}
-                  </p>
-                )}
-
-                {effectiveMinutes > 0 && !untimed && (
-                  <div className="alert row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
-                    <div>
-                      <strong>{isEs ? "Tiempo sugerido:" : "Suggested time:"}</strong>{" "}
-                      {remainingSec !== undefined ? (
-                        isClockHidden ? (
-                          <span>{isEs ? "Reloj oculto" : "Clock hidden"}</span>
-                        ) : (
-                          <code>{formatCountdown(remainingSec)}</code>
-                        )
-                      ) : (
-                        <span>
-                          {effectiveMinutes} {isEs ? "minutos" : "minutes"}
-                        </span>
-                      )}
-                    </div>
-                    <div className="row">
-                      {remainingSec === undefined && (
-                        <button
-                          type="button"
-                          className="btn"
-                          onClick={() =>
-                            setTimers((prev) => ({
-                              ...prev,
-                              [ass.id]: effectiveMinutes * 60,
-                            }))
-                          }
-                        >
-                          {isEs ? "Iniciar temporizador" : "Start timer"}
-                        </button>
-                      )}
-                      {remainingSec !== undefined && (
-                        <button
-                          type="button"
-                          className="btn"
-                          aria-pressed={isClockHidden}
-                          onClick={() =>
-                            setClockHidden((prev) => ({
-                              ...prev,
-                              [ass.id]: !isClockHidden,
-                            }))
-                          }
-                        >
-                          {isClockHidden
-                            ? isEs
-                              ? "Mostrar reloj"
-                              : "Show clock"
-                            : isEs
-                            ? "Ocultar reloj"
-                            : "Hide clock"}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {ass.questions.map((q, qIdx) => {
-                  const opts = (isEs ? q.options_json.es : q.options_json.en) || q.options_json.es || [];
-                  const fb = practiceFeedback[q.id];
-                  const selectedMulti = Array.isArray(answers[q.id])
-                    ? (answers[q.id] as number[])
-                    : [];
-
-                  return (
-                    <fieldset
-                      key={q.id}
-                      style={{ border: "1px solid var(--border-subtle)", borderRadius: "8px", padding: "12px" }}
-                    >
-                      <legend style={{ fontWeight: 700 }}>
-                        {qIdx + 1}. {isEs ? q.prompt_es : q.prompt_en || q.prompt_es}
-                      </legend>
-                      {q.question_type === "short_answer" ? (
-                        <div className="field" style={{ marginBottom: 0 }}>
-                          <label htmlFor={`q-${q.id}`} className="visually-hidden">
-                            {isEs ? `Respuesta ${qIdx + 1}` : `Answer ${qIdx + 1}`}
-                          </label>
-                          <textarea
-                            id={`q-${q.id}`}
-                            name={`q-${q.id}`}
-                            style={{ width: "100%", minHeight: "80px" }}
-                            value={typeof answers[q.id] === "string" ? (answers[q.id] as string) : ""}
-                            onChange={(e) => setAnswers({ ...answers, [q.id]: e.target.value })}
-                          />
-                        </div>
-                      ) : q.question_type === "multi_choice" ? (
-                        <div className="stack" style={{ gap: "8px" }}>
-                          {opts.map((opt, idx) => (
-                            <label key={idx} className="row" style={{ cursor: "pointer", minHeight: "44px" }}>
-                              <input
-                                type="checkbox"
-                                name={`q-${q.id}`}
-                                checked={selectedMulti.includes(idx)}
-                                onChange={(e) => toggleMultiChoice(q.id, idx, e.target.checked)}
-                              />
-                              <span>{opt}</span>
-                            </label>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="stack" style={{ gap: "8px" }}>
-                          {opts.map((opt, idx) => (
-                            <label key={idx} className="row" style={{ cursor: "pointer", minHeight: "44px" }}>
-                              <input
-                                type="radio"
-                                name={`q-${q.id}`}
-                                checked={answers[q.id] === idx}
-                                onChange={() => setAnswers({ ...answers, [q.id]: idx })}
-                              />
-                              <span>{opt}</span>
-                            </label>
-                          ))}
-                        </div>
-                      )}
-                      {fb && (
-                        <div
-                          className={`alert ${fb.correct ? "alert-success" : "alert-error"}`}
-                          style={{ marginTop: "10px" }}
-                        >
-                          <strong>
-                            {fb.correct
-                              ? isEs
-                                ? "✓ Correcto"
-                                : "✓ Correct"
-                              : isEs
-                              ? "✗ Revisa este punto"
-                              : "✗ Review this item"}
-                          </strong>
-                          {(isEs ? fb.explanationEs : fb.explanationEn) && (
-                            <p style={{ margin: "4px 0 0" }}>
-                              {isEs ? fb.explanationEs : fb.explanationEn}
-                            </p>
-                          )}
-                        </div>
-                      )}
-                    </fieldset>
-                  );
-                })}
-                <div>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    disabled={busy || isPreviewer}
-                    onClick={() => handleAssessmentSubmitClick(ass)}
-                  >
-                    {ass.assessment_type === "practice"
-                      ? isEs
-                        ? "Comprobar práctica"
-                        : "Check practice"
-                      : isEs
-                      ? "Enviar evaluación"
-                      : "Submit assessment"}
-                  </button>
-                </div>
-              </section>
-            );
-          })}
+          {visibleAssessments.length > 0 && (
+            <NousSimulatorPanel
+              assessments={visibleAssessments}
+              enrollment={enrollment}
+              locale={locale}
+              isPreviewer={isPreviewer}
+              busy={busy}
+              setBusy={setBusy}
+              onStatusMsg={setStatusMsg}
+              onErrorMsg={setErrorMsg}
+            />
+          )}
         </div>
       </div>
-
-      {/* WCAG 3.3.4 Pre-submit Review Confirmation Dialog */}
-      <dialog ref={reviewDialogRef} aria-labelledby="review-submit-title">
-        <div className="stack">
-          <h2 id="review-submit-title" style={{ margin: 0 }}>
-            {isEs ? "Confirmar entrega (WCAG 3.3.4)" : "Review & Confirm Submission (WCAG 3.3.4)"}
-          </h2>
-          {reviewAssessment && (
-            <>
-              <p style={{ margin: 0 }}>
-                <strong>{isEs ? reviewAssessment.title_es : reviewAssessment.title_en}</strong>
-              </p>
-              {(() => {
-                const answeredCount = reviewAssessment.questions.filter((q) => {
-                  const val = answers[q.id];
-                  if (Array.isArray(val)) return val.length > 0;
-                  if (typeof val === "string") return val.trim().length > 0;
-                  return val !== undefined && val !== null;
-                }).length;
-                const total = reviewAssessment.questions.length;
-                return (
-                  <div className="alert">
-                    {isEs
-                      ? `${answeredCount} de ${total} preguntas respondidas.`
-                      : `${answeredCount} of ${total} questions answered.`}
-                    {answeredCount < total && (
-                      <div className="hint" style={{ marginTop: "4px" }}>
-                        {isEs
-                          ? "Aún tienes preguntas sin responder. Puedes volver a revisarlas antes de enviar."
-                          : "You still have unanswered questions. You can go back to review them before submitting."}
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
-            </>
-          )}
-          <div className="row" style={{ justifyContent: "flex-end" }}>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => reviewDialogRef.current?.close()}
-            >
-              {isEs ? "Volver a revisar" : "Back to questions"}
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={busy || !reviewAssessment}
-              onClick={async () => {
-                if (!reviewAssessment) return;
-                const id = reviewAssessment.id;
-                reviewDialogRef.current?.close();
-                await submitQuiz(id);
-              }}
-            >
-              {isEs ? "Confirmar entrega" : "Confirm & Submit"}
-            </button>
-          </div>
-        </div>
-      </dialog>
     </div>
   );
 }

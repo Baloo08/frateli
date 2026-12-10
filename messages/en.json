@@ -3,6 +3,9 @@
   "skipToMain": "Skip to main content",
   "nav": {
     "catalog": "Catalog",
+    "playbook": "Nous Method",
+    "checkout": "Enrollment",
+    "privacidad": "Privacy",
     "admin": "Superadmin",
     "teach": "Teacher",
     "learn": "Student",
@@ -151,5 +154,84 @@
     "manualTab": "Manual HTML Editor",
     "saveResource": "Save interactive resource",
     "attachToLesson": "Attach to lesson"
+  },
+  "footer": {
+    "navigationLabel": "Legal and institutional navigation",
+    "catalogLink": "Course catalog",
+    "playbookLink": "Nous Method",
+    "checkoutLink": "Enrollment",
+    "privacyLink": "Privacy Policy (Law No. 8968)",
+    "copyright": "Frateli Virtual Campus · Costa Rica · Independent academic preparation"
+  },
+  "legal": {
+    "disclaimerTitle": "Institutional Independence Notice",
+    "disclaimerBody": "Frateli Virtual Campus is a private, independent educational platform. It is not affiliated with, endorsed by, sponsored by, or administered by Costa Rica's Ministry of Public Education (MEP), Directorate of Quality Management and Evaluation (DGEC), or Supreme Electoral Tribunal (TSE). Internal completion certificates issued by Frateli do not replace official MEP diplomas or examinations.",
+    "consentLabelPrefix": "I accept the informed consent (Costa Rica Law No. 8968 / PRODHAB) for processing my personal data under the",
+    "consentPrivacyLink": "Privacy Policy",
+    "consentRequiredError": "Please accept the informed consent under Law No. 8968 (PRODHAB) before continuing."
+  },
+  "landing": {
+    "eyebrow": "Cohort 01-2027 · MEP-DGEC Preparation",
+    "title": "Calm, structured study for high-school equivalency and civic readiness",
+    "subtitle": "At Frateli we teach with the Nous Approach: six clear stages to understand historical processes, recognize common exam traps, and strengthen writing and oral reading without noisy pressure.",
+    "ctaCatalog": "Explore courses",
+    "ctaEnroll": "Enroll now",
+    "ctaPlaybook": "Learn the Nous method",
+    "ctaPortal": "Go to my portal",
+    "nousSectionTitle": "The 6-Stage Nous Learning Cycle",
+    "nousSectionIntro": "Every unit moves steadily from an opening question to guided practice and reflective synthesis.",
+    "coursesTitle": "Published Courses",
+    "coursesEmpty": "No published courses yet. The superadmin can enable courses in /admin.",
+    "openCourse": "Open course",
+    "enrollNow": "Enroll"
+  },
+  "playbook": {
+    "title": "Nous-STEAM Method Playbook",
+    "subtitle": "Open guide to our six-stage pedagogical cycle for Cohort 01-2027 students and instructors.",
+    "ctaEnroll": "Start enrollment",
+    "ctaCatalog": "Browse course catalog"
+  },
+  "privacidad": {
+    "title": "Privacy Policy & Data Protection (Costa Rica Law No. 8968)",
+    "subtitle": "Clear disclosure on how we safeguard personal data under Costa Rica Law No. 8968, Executive Decree DE-37554-JP, and PRODHAB guidelines.",
+    "contactEmail": "privacidad@frateli.edu",
+    "arcoSla": "We respond to all ARCO rights requests within 5 business days."
+  },
+  "checkout": {
+    "title": "Frateli Course Enrollment",
+    "subtitle": "Select your Cohort 01-2027 preparatory course or bundle, review informed consent, and begin studying right away.",
+    "selectCourses": "Available courses for enrollment",
+    "noCourseSelected": "Select at least one published course to continue.",
+    "invalidName": "Please enter your full name (at least 2 characters).",
+    "invalidEmail": "Please enter a valid email address.",
+    "invalidPassword": "Please choose a password of at least 8 characters.",
+    "submitNew": "Create account & enroll",
+    "submitExisting": "Confirm enrollment",
+    "processing": "Processing enrollment...",
+    "existingUserNote": "Signed in as",
+    "emailExistsAction": "Go to sign in"
+  },
+  "nous": {
+    "stage1Label": "1. Nepsis Anchor",
+    "stage2Label": "2. Micro-capsule",
+    "stage3Label": "3. Notes 10-10-10",
+    "stage4Label": "4. Worked Examples",
+    "stage5Label": "5. Practice & Autopsy",
+    "stage6Label": "6. Praxis: Serving by Teaching",
+    "videoPausedTitle": "Active reflection pause",
+    "videoUnlocked": "Active pause completed. You may continue watching.",
+    "dilemmaRequired": "Answer the micro-capsule dilemma to continue.",
+    "mepThreshold": "MEP passing threshold: 70/100",
+    "axisBreakdownTitle": "Breakdown by thematic axis",
+    "guideFeedbackHeading": "Let's review this detail together",
+    "trapAnacronismo": "Anachronism",
+    "trapAbsoluto": "Absolute claim",
+    "trapCausaInvertida": "Reversed cause",
+    "trapFueraDeContexto": "Out of context",
+    "praxisMotto": "Serving by teaching",
+    "wordCountLabel": "Word count",
+    "minWordsNotice": "Minimum required: 200 words.",
+    "openCompanion": "Open Spanish Workshop",
+    "enrollAndOpenCompanion": "Enroll & open Spanish Workshop"
   }
 }

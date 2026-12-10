@@ -76,9 +76,9 @@ export function ForbiddenView({
 
   return (
     <AppShell user={shellUser} locale={locale}>
-      <div className="stack" style={{ maxWidth: "720px", margin: "24px auto" }}>
+      <div className="stack" style={{ maxWidth: "720px", margin: "16px auto", width: "100%" }}>
         <section className="card stack">
-          <h1>{title}</h1>
+          <h1 style={{ margin: 0 }}>{title}</h1>
           <div className="alert alert-error" role="alert">
             {body}
           </div>
@@ -98,7 +98,7 @@ export function ForbiddenView({
                   : "Go to my portal"}
               </Link>
             )}
-            <Link href="/" className="btn">
+            <Link href="/catalog" className="btn">
               {isEs ? "Ir al catálogo" : "Go to catalog"}
             </Link>
             {auth0Enabled &&
